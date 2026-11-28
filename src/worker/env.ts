@@ -13,6 +13,14 @@ export interface Env {
   // Set by the cPanel Node target, which signs users in with its own sessions
   // instead of Sign in with Freebuff.
   AUTH_MODE?: 'session'
+  // The AI tutor calls an OpenAI-compatible endpoint from the server, so the key
+  // is never in the browser bundle. Every field is optional: without a key the
+  // Tutor page explains what to set instead of failing silently.
+  TUTOR_API_KEY?: string
+  TUTOR_BASE_URL?: string
+  TUTOR_MODEL?: string
+  FIREWORKS_API_KEY?: string
+  OPENAI_API_KEY?: string
 }
 
 export type Variables = {

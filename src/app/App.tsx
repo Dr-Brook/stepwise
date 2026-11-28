@@ -13,6 +13,7 @@ import { Match } from './pages/Match'
 import { Settings } from './pages/Settings'
 import { SetupNeeded, SignIn } from './pages/SignIn'
 import { StatsPage } from './pages/Stats'
+import { Tutor } from './pages/Tutor'
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 15_000 } } })
 
@@ -34,6 +35,7 @@ function Gate() {
         <Route path="decks/:id" element={<Deck />} />
         <Route path="guide" element={<GuideIndex />} />
         <Route path="guide/:slug" element={<GuideChapterPage />} />
+        <Route path="tutor" element={<Tutor />} />
         <Route path="stats" element={<StatsPage />} />
         <Route path="settings" element={<Settings />} />
       </Route>

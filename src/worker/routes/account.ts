@@ -28,7 +28,12 @@ account.get('/me', async (c) => {
     user: { sub: user.sub, name: user.name, email: user.email, picture: user.picture },
     streak: streakFrom(await sessionDays(db, user.sub)).current,
     seeded: Boolean(row.seeded_at),
-    capabilities: { database: true, files: Boolean(c.env.FILES), auth: mode === 'freebuff' || mode === 'session' ? mode : 'development' },
+    capabilities: {
+      database: true,
+      files: Boolean(c.env.FILES),
+      auth: mode === 'freebuff' || mode === 'session' ? mode : 'development',
+      tutor: Boolean(c.env.TUTOR_API_KEY || c.env.FIREWORKS_API_KEY || c.env.OPENAI_API_KEY),
+    },
   }
   return privateJson(c, body)
 })

@@ -56,6 +56,13 @@ const SCHEMA = [
     created_at INTEGER NOT NULL
   )`,
   `CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner_sub, created_at DESC)`,
+  // The tutor's daily cap. One row per account per UTC day.
+  `CREATE TABLE IF NOT EXISTS tutor_usage (
+    owner_sub TEXT NOT NULL,
+    day TEXT NOT NULL,
+    messages INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (owner_sub, day)
+  )`,
 ]
 
 // Additive migrations. D1 has no migration tool here and every isolate reruns

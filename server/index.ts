@@ -9,6 +9,7 @@ import type { AppContext, Env } from '../src/worker/env'
 import { account } from '../src/worker/routes/account'
 import { decks } from '../src/worker/routes/decks'
 import { transfer } from '../src/worker/routes/transfer'
+import { tutor } from '../src/worker/routes/tutor'
 import { auth, requireUser } from './auth'
 import { requireDb } from './context'
 import { APP_ROOT, loadEnvFiles } from './env'
@@ -40,6 +41,12 @@ const env = {
   DB: (db ?? undefined) as unknown as Env['DB'],
   FILES: bucket as unknown as Env['FILES'],
   AUTH_MODE: 'session',
+  // The tutor's provider settings come from the panel or .env, never the client.
+  TUTOR_API_KEY: (process.env.TUTOR_API_KEY ?? '').trim() || undefined,
+  TUTOR_BASE_URL: process.env.TUTOR_BASE_URL,
+  TUTOR_MODEL: process.env.TUTOR_MODEL,
+  FIREWORKS_API_KEY: (process.env.FIREWORKS_API_KEY ?? '').trim() || undefined,
+  OPENAI_API_KEY: (process.env.OPENAI_API_KEY ?? '').trim() || undefined,
   ASSETS: { fetch: async () => new Response(null, { status: 404 }) } as unknown as Env['ASSETS'],
 } satisfies Env
 
@@ -53,7 +60,12 @@ api.use('*', requireDb, requireUser)
 api.route('/', account)
 api.route('/decks', decks)
 api.route('/transfer', transfer)
+api.route('/tutor', tutor)
 app.route('/api', api)
+
+if (!env.TUTOR_API_KEY && !env.FIREWORKS_API_KEY && !env.OPENAI_API_KEY) {
+  console.log('[stepwise] no tutor API key set; the Tutor page will explain what to add')
+}
 
 // The cPanel application root doubles as the web root, so these paths must not
 // fall through to the SPA fallback below or, worse, be served off disk by the

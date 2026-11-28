@@ -50,7 +50,7 @@ export interface Me {
   user: { sub: string; name?: string; email?: string; picture?: string }
   streak: number
   seeded: boolean
-  capabilities: { database: boolean; files: boolean; auth: 'freebuff' | 'development' | 'session' }
+  capabilities: { database: boolean; files: boolean; auth: 'freebuff' | 'development' | 'session'; tutor: boolean }
 }
 
 export interface Stats {
@@ -68,6 +68,21 @@ export interface Stats {
 export interface SessionResult {
   cardId: string
   correct: boolean
+}
+
+// The AI tutor: the browser keeps the conversation, the server keeps the key.
+type TutorRole = 'user' | 'assistant'
+
+export interface TutorMessage {
+  role: TutorRole
+  content: string
+}
+
+export interface TutorReply {
+  reply: string
+  model: string
+  used: { day: string; count: number; limit: number }
+  grounding: { decks: number; cards: number }
 }
 
 // A whole library in one file, for moving between deployments (the Freebuff site

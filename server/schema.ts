@@ -68,6 +68,13 @@ export const SCHEMA = [
     password_hash VARCHAR(255) NOT NULL,
     created_at BIGINT NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  // The tutor's daily cap: one row per account per UTC day.
+  `CREATE TABLE IF NOT EXISTS tutor_usage (
+    owner_sub VARCHAR(191) NOT NULL,
+    day CHAR(10) NOT NULL,
+    messages INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (owner_sub, day)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS auth_sessions (
     token_hash CHAR(64) NOT NULL PRIMARY KEY,
     owner_sub VARCHAR(191) NOT NULL,
