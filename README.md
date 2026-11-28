@@ -58,6 +58,31 @@ the book's structure. Decks are added as their chapters arrive, in the book's or
 the Physiology and Anatomy & embryology decks are still provisional until their
 sections are supplied.
 
+## cPanel (Node + MySQL)
+
+The `server/` directory is a second runtime for the same Hono routes, for a
+cPanel host that offers **Setup Node.js App** (CloudLinux's Node.js Selector,
+which runs Node behind Phusion Passenger). There, MySQL replaces D1, a storage
+directory replaces R2, and password sessions replace Sign in with Freebuff.
+
+```sh
+bun run build:all          # dist/client (app) + dist/server/app.js (Node bundle)
+DATABASE_URL=mysql://user:pass@localhost/stepwise bun start
+```
+
+On cPanel: application root outside `public_html`, **Node 22 or 24**, startup
+file `app.cjs` (Passenger cannot load ES modules, so this CommonJS wrapper loads
+the ESM bundle), then Run NPM Install and Restart. Environment variables:
+`DATABASE_URL` (or `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`),
+`APP_ORIGIN` (your `https://` origin, used for the session cookie and the
+same-origin check), and optionally `STORAGE_DIR` (default `./storage`) and
+`CLIENT_DIR` (default `./dist/client`). Do not set `PORT`; Passenger assigns the
+socket. Check the deployment with `curl -i https://your-domain/api/health`.
+
+The importer writes every card through the same `/api/decks` endpoints, so it
+needs no changes; keep the storage directory and the database inside the
+account's disk quota.
+
 ## Security notes
 
 Every `/api/*` route requires a signed-in user and scopes queries by

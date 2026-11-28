@@ -50,7 +50,7 @@ export interface Me {
   user: { sub: string; name?: string; email?: string; picture?: string }
   streak: number
   seeded: boolean
-  capabilities: { database: boolean; files: boolean; auth: 'freebuff' | 'development' }
+  capabilities: { database: boolean; files: boolean; auth: 'freebuff' | 'development' | 'session' }
 }
 
 export interface Stats {
