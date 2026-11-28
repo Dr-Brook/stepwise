@@ -32,3 +32,17 @@ RedirectMatch 404 ^/scripts(/.*)?$
 RedirectMatch 404 ^/server(/.*)?$
 RedirectMatch 404 ^/app\.cjs$
 RedirectMatch 404 ^/package\.json$
+
+# The application root is also the web root, so the built server bundle, the
+# vendored dependencies and any uploaded release zip sit under the document root
+# and would otherwise be downloadable. LiteSpeed ignores RedirectMatch (mod_alias
+# is not its mechanism), which is why the rewrite rule carries the weight here;
+# the RedirectMatch lines stay for plain Apache.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^(?:dist/server|node_modules)(?:/|$) - [R=404,L,NC]
+  RewriteRule ^dist/[^/]+\.zip$ - [R=404,L,NC]
+</IfModule>
+
+RedirectMatch 404 ^/dist/server(/.*)?$
+RedirectMatch 404 ^/node_modules(/.*)?$
