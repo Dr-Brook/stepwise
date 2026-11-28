@@ -5,8 +5,9 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "node:crypto";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { createReadStream, createWriteStream, existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { createReadStream, createWriteStream } from "node:fs";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import mysql from "mysql2/promise";
@@ -1450,6 +1451,40 @@ transfer.post("/import", async (c) => {
 	}, 201);
 });
 //#endregion
+//#region server/env.ts
+var APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** Files that were actually read, so the 503 can say where it looked. */
+var envFilesLoaded = [];
+/**
+* Minimal `.env` reader: `KEY=value`, `#` comments, optional surrounding quotes.
+* Variables already present in the real environment win, because cPanel's
+* Setup Node.js App panel is the intended place to set them and it should never
+* be silently overridden by a stale file.
+*/
+function loadEnvFiles(candidates = [resolve(APP_ROOT, ".env"), resolve(process.cwd(), ".env")]) {
+	for (const file of candidates) {
+		if (!existsSync(file) || envFilesLoaded.includes(file)) continue;
+		let text;
+		try {
+			text = readFileSync(file, "utf8");
+		} catch {
+			continue;
+		}
+		for (const raw of text.split(/\r?\n/)) {
+			const line = raw.trim();
+			if (line.length === 0 || line.startsWith("#")) continue;
+			const eq = line.indexOf("=");
+			if (eq < 1) continue;
+			const key = line.slice(0, eq).trim();
+			let value = line.slice(eq + 1).trim();
+			if (value.length > 1 && (value.startsWith("\"") && value.endsWith("\"") || value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+			if (process.env[key] === void 0 || process.env[key] === "") process.env[key] = value;
+		}
+		envFilesLoaded.push(file);
+	}
+	return envFilesLoaded;
+}
+//#endregion
 //#region server/schema.ts
 var SCHEMA = [
 	`CREATE TABLE IF NOT EXISTS users (
@@ -1537,6 +1572,10 @@ function ensureMysqlSchema(pool) {
 }
 //#endregion
 //#region server/context.ts
+/** The cPanel-specific half of the 503: where to put the variables, and where we looked. */
+function databaseHint() {
+	return `${envFilesLoaded.length > 0 ? `Read ${envFilesLoaded.join(", ")} and the process environment.` : `No .env file was found in ${APP_ROOT}.`} Set DATABASE_URL, or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, in cPanel -> Setup Node.js App -> Environment variables (one per row), save, then Restart the app. Creating .env in ${APP_ROOT} with those lines works too.`;
+}
 /**
 * Replaces the Worker's `requireDb`: checks the MySQL adapter is present,
 * applies the schema once, and puts it on the context where the shared routes
@@ -1546,7 +1585,8 @@ var requireDb = async (c, next) => {
 	const binding = c.env.DB;
 	if (!binding) return c.json({
 		error: "database_missing",
-		message: "No database is configured. Set DATABASE_URL, or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, then restart the app."
+		message: "No database is configured. Set DATABASE_URL, or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, then restart the app.",
+		hint: databaseHint()
 	}, 503);
 	await ensureMysqlSchema(binding.pool);
 	c.set("db", binding);
@@ -1870,13 +1910,12 @@ function poolFromEnv(env = process.env) {
 }
 //#endregion
 //#region server/index.ts
-try {
-	process.loadEnvFile?.();
-} catch {}
+var loadedEnv = loadEnvFiles();
+if (loadedEnv.length > 0) console.log(`[stepwise] env from ${loadedEnv.join(", ")}`);
 var port = Number(process.env.PORT) || 3e3;
 var hostname = process.env.HOST || void 0;
-var clientDir = resolve(process.env.CLIENT_DIR ?? "dist/client");
-var storageDir = resolve(process.env.STORAGE_DIR ?? "storage");
+var clientDir = resolve(APP_ROOT, process.env.CLIENT_DIR ?? "dist/client");
+var storageDir = resolve(APP_ROOT, process.env.STORAGE_DIR ?? "storage");
 var pool = poolFromEnv();
 var db = pool ? createDb(pool) : null;
 var bucket = diskBucket(storageDir);
@@ -1909,6 +1948,7 @@ app.onError((error, c) => {
 	return c.json({ error: "Something went wrong." }, 500);
 });
 if (pool) ensureMysqlSchema(pool).then(() => console.log("[stepwise] mysql schema ready")).catch((error) => console.error("[stepwise] mysql schema failed:", error instanceof Error ? error.message : error));
+else console.warn(`[stepwise] no MySQL configuration: set DB_HOST/DB_NAME/DB_USER/DB_PASSWORD or DATABASE_URL in cPanel -> Setup Node.js App (application root ${APP_ROOT}), then Restart. /api routes answer 503 until then.`);
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => {
 	const done = () => process.exit(0);
 	setTimeout(done, 3e3).unref();

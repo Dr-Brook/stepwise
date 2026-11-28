@@ -1,8 +1,15 @@
 import type { MiddlewareHandler } from 'hono'
 
 import type { AppContext } from '../src/worker/env'
+import { APP_ROOT, envFilesLoaded } from './env'
 import type { SqlDb } from './mysql'
 import { ensureMysqlSchema } from './schema'
+
+/** The cPanel-specific half of the 503: where to put the variables, and where we looked. */
+function databaseHint(): string {
+  const looked = envFilesLoaded.length > 0 ? `Read ${envFilesLoaded.join(', ')} and the process environment.` : `No .env file was found in ${APP_ROOT}.`
+  return `${looked} Set DATABASE_URL, or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, in cPanel -> Setup Node.js App -> Environment variables (one per row), save, then Restart the app. Creating .env in ${APP_ROOT} with those lines works too.`
+}
 
 /**
  * Replaces the Worker's `requireDb`: checks the MySQL adapter is present,
@@ -16,6 +23,7 @@ export const requireDb: MiddlewareHandler<AppContext> = async (c, next) => {
       {
         error: 'database_missing',
         message: 'No database is configured. Set DATABASE_URL, or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, then restart the app.',
+        hint: databaseHint(),
       },
       503,
     )
