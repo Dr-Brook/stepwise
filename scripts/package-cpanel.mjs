@@ -18,6 +18,11 @@ mkdirSync(`${out}/dist`, { recursive: true })
 
 cpSync(`${root}app.cjs`, `${out}/app.cjs`)
 
+// The document root needs .htaccess so Apache hands `/` to Passenger instead of
+// serving the dev index.html that may be sitting in the folder. `public/` is not
+// part of the Vite client build output, so it is copied explicitly here.
+cpSync(`${root}public/.htaccess`, `${out}/.htaccess`)
+
 // Only the three runtime dependencies, so the install is small and the
 // application root stays within quota.
 const dependencies = {}
