@@ -8,6 +8,7 @@
     "build": "vite build && node scripts/postbuild.mjs",
     "build:node": "vite build --config vite.server.config.ts",
     "build:all": "bun run build && bun run build:node",
+    "package:cpanel": "node scripts/package-cpanel.mjs",
     "start": "node app.cjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json",

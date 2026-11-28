@@ -1,0 +1,16 @@
+---
+# Option A — cPanel's Git Version Control.
+#
+# Clone the repository somewhere other than the application root (for example
+# ~/repos/stepwise), then in cPanel: Update from Remote → Deploy HEAD Commit.
+# This copies the committed build into the application root and asks Passenger
+# to reload. Nothing is built here, and nothing is installed here: the bundle
+# carries its own node_modules.
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/itsbrookcom/stepwise.itsbrook.com
+    - /bin/rm -rf "$DEPLOYPATH/dist"
+    - /bin/cp -Rf dist "$DEPLOYPATH/dist"
+    - /bin/cp -f app.cjs package.json "$DEPLOYPATH/"
+    - /bin/mkdir -p "$DEPLOYPATH/tmp"
+    - /bin/touch "$DEPLOYPATH/tmp/restart.txt"
