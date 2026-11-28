@@ -45,11 +45,14 @@ RedirectMatch 404 ^/package\.json$
   # rather than [R=404] because a forbidden response is honoured by every
   # rewrite engine, LiteSpeed's included.
   #
-  # One plain prefix match per rule, deliberately: LiteSpeed silently drops a
-  # rewrite rule it cannot parse rather than failing loudly, and a grouped
-  # pattern like ^(?:dist/server|node_modules) never matched there.
-  RewriteRule ^dist/server - [F,L,NC]
-  RewriteRule ^node_modules - [F,L,NC]
+  # Each rule is anchored with $ and consumes the whole path, deliberately:
+  # LiteSpeed silently drops what it cannot parse or match rather than failing
+  # loudly, and both a grouped pattern and a bare prefix like ^dist/server never
+  # matched there, while the fully anchored zip rule did.
+  RewriteRule ^dist/server$ - [F,L,NC]
+  RewriteRule ^dist/server/.*$ - [F,L,NC]
+  RewriteRule ^node_modules$ - [F,L,NC]
+  RewriteRule ^node_modules/.*$ - [F,L,NC]
   RewriteRule ^dist/[^/]+\.zip$ - [F,L,NC]
 </IfModule>
 
