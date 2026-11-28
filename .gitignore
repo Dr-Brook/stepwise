@@ -1,8 +1,12 @@
 node_modules
 dist
+storage
 .wrangler
 .dev.vars
 .dev.vars.*
+.env
+.env.*
 !.dev.vars.example
+!.env.example
 .DS_Store
 *.log

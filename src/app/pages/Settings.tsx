@@ -20,6 +20,11 @@ export function Settings() {
       toast('Library cleared')
     },
   })
+  const signOut = useApiMutation(() => api('/auth/logout', { method: 'POST' }), ['me'], {
+    onSuccess: () => {
+      window.location.href = '/'
+    },
+  })
   if (!me) return null
 
   return (
@@ -39,6 +44,10 @@ export function Settings() {
               <input type="hidden" name="returnTo" value="/" />
               <Button type="submit">Sign out</Button>
             </form>
+          ) : me.capabilities.auth === 'session' ? (
+            <Button onClick={() => signOut.mutate(undefined)} loading={signOut.isPending}>
+              Sign out
+            </Button>
           ) : (
             <Badge tone="warning">Development user</Badge>
           )}
@@ -50,9 +59,9 @@ export function Settings() {
         <h2 className="text-[14px] font-semibold">Connections</h2>
         <ul className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
           {[
-            ['Database', me.capabilities.database, 'D1 via the DB binding'],
-            ['Card images', me.capabilities.files, 'R2 via the FILES binding'],
-            ['Sign in with Freebuff', me.capabilities.auth === 'freebuff', 'FREEBUFF_CLIENT_ID'],
+            ['Database', me.capabilities.database, me.capabilities.auth === 'session' ? 'MySQL connection' : 'D1 via the DB binding'],
+            ['Card images', me.capabilities.files, me.capabilities.auth === 'session' ? 'A storage directory on the server' : 'R2 via the FILES binding'],
+            [me.capabilities.auth === 'session' ? 'Password sign-in' : 'Sign in with Freebuff', me.capabilities.auth !== 'development', me.capabilities.auth === 'session' ? 'Sessions in MySQL' : 'FREEBUFF_CLIENT_ID'],
           ].map(([label, ok, detail]) => (
             <li key={label as string} className="flex h-13 items-center gap-3 px-4">
               <span className="min-w-0 flex-1">

@@ -20,7 +20,8 @@ export function isLoopback(request: Request): boolean {
   return LOOPBACK.has(new URL(request.url).hostname)
 }
 
-export function authMode(env: Env, request: Request): 'freebuff' | 'development' | 'off' {
+export function authMode(env: Env, request: Request): 'freebuff' | 'development' | 'session' | 'off' {
+  if (env.AUTH_MODE === 'session') return 'session'
   if (env.FREEBUFF_CLIENT_ID && env.APP_ORIGIN) return 'freebuff'
   return !env.FREEBUFF_CLIENT_ID && !env.APP_ORIGIN && isLoopback(request) ? 'development' : 'off'
 }

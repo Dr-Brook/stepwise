@@ -10,6 +10,9 @@ export interface Env {
   FREEBUFF_CLIENT_ID?: string
   FREEBUFF_ISSUER?: string
   APP_ORIGIN?: string
+  // Set by the cPanel Node target, which signs users in with its own sessions
+  // instead of Sign in with Freebuff.
+  AUTH_MODE?: 'session'
 }
 
 export type Variables = {

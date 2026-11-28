@@ -23,11 +23,12 @@ account.get('/me', async (c) => {
     await seedUser(db, user.sub)
     row = { seeded_at: now() }
   }
+  const mode = authMode(c.env, c.req.raw)
   const body: Me = {
     user: { sub: user.sub, name: user.name, email: user.email, picture: user.picture },
     streak: streakFrom(await sessionDays(db, user.sub)).current,
     seeded: Boolean(row.seeded_at),
-    capabilities: { database: true, files: Boolean(c.env.FILES), auth: authMode(c.env, c.req.raw) === 'freebuff' ? 'freebuff' : 'development' },
+    capabilities: { database: true, files: Boolean(c.env.FILES), auth: mode === 'freebuff' || mode === 'session' ? mode : 'development' },
   }
   return privateJson(c, body)
 })
