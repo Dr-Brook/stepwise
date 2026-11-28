@@ -18,10 +18,11 @@ mkdirSync(`${out}/dist`, { recursive: true })
 
 cpSync(`${root}app.cjs`, `${out}/app.cjs`)
 
-// The document root needs .htaccess so Apache hands `/` to Passenger instead of
-// serving the dev index.html that may be sitting in the folder. `public/` is not
-// part of the Vite client build output, so it is copied explicitly here.
-cpSync(`${root}public/.htaccess`, `${out}/.htaccess`)
+// No .htaccess in the bundle: the Node.js Selector owns the application root's
+// .htaccess and rewrites it when the app is edited, so shipping one means
+// deleting the Passenger configuration and the environment variables from
+// Setup Node.js App. The block on /dist and /node_modules is enforced by the
+// Node app itself instead, which no web-server config change can undo.
 
 // Only the three runtime dependencies, so the install is small and the
 // application root stays within quota.

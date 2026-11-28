@@ -70,9 +70,10 @@ jobs:
             echo "::error::dist/cpanel is missing — the package step did not run."
             exit 1
           fi
-          # .htaccess must be delivered: DirectoryIndex app.cjs is what stops
-          # Apache answering / with the stray dev index.html (blank page).
-          # storage and tmp stay server-owned and are never deleted.
+          # .htaccess is not part of the bundle and must not be overwritten: the
+          # Node.js Selector owns it, and replacing it drops the Passenger config
+          # and the environment variables set in Setup Node.js App. storage and
+          # tmp stay server-owned and are never deleted.
           rsync -az --delete --itemize-changes \
             --exclude storage --exclude tmp \
             -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT:-22}" \
