@@ -69,3 +69,66 @@ export interface SessionResult {
   cardId: string
   correct: boolean
 }
+
+// A whole library in one file, for moving between deployments (the Freebuff site
+// and the cPanel one have separate databases). Card images travel base64-encoded
+// until an export gets too large, at which point they are counted as skipped.
+export interface BackupImage {
+  type: string
+  data: string
+}
+
+export interface LibraryBackup {
+  version: 1
+  exportedAt: number
+  decks: {
+    id: string
+    title: string
+    description: string | null
+    section: string | null
+    chapter: string | null
+    topic: string | null
+    hue: number
+    createdAt: number
+    updatedAt: number
+    lastStudiedAt: number | null
+  }[]
+  cards: {
+    id: string
+    deckId: string
+    term: string
+    definition: string
+    position: number
+    createdAt: number
+    image?: BackupImage
+  }[]
+  progress: {
+    cardId: string
+    deckId: string
+    correct: number
+    incorrect: number
+    streak: number
+    mastery: number
+    nextDue: number | null
+    lastSeen: number | null
+  }[]
+  sessions: {
+    id: string
+    deckId: string
+    mode: StudyMode
+    score: number
+    total: number
+    durationMs: number
+    createdAt: number
+  }[]
+  imagesSkipped?: number
+}
+
+export interface BackupRestoreResult {
+  decks: number
+  cards: number
+  progress: number
+  sessions: number
+  images: number
+  skippedCards: number
+}

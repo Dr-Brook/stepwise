@@ -40,6 +40,7 @@ export function diskBucket(root: string): DiskBucket {
       if (typeof value === 'string') await writeFile(full, value)
       else if (value instanceof Blob) await writeFile(full, Buffer.from(await value.arrayBuffer()))
       else if (value instanceof ArrayBuffer) await writeFile(full, Buffer.from(value))
+      else if (value instanceof Uint8Array) await writeFile(full, value)
       else await pipeline(Readable.fromWeb(value as never), createWriteStream(full))
       await writeFile(`${full}.type`, options?.httpMetadata?.contentType ?? DEFAULT_TYPE)
     },

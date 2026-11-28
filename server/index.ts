@@ -8,6 +8,7 @@ import { Hono } from 'hono'
 import type { AppContext, Env } from '../src/worker/env'
 import { account } from '../src/worker/routes/account'
 import { decks } from '../src/worker/routes/decks'
+import { transfer } from '../src/worker/routes/transfer'
 import { auth, requireUser } from './auth'
 import { requireDb } from './context'
 import { diskBucket } from './files'
@@ -50,6 +51,7 @@ const api = new Hono<AppContext>()
 api.use('*', requireDb, requireUser)
 api.route('/', account)
 api.route('/decks', decks)
+api.route('/transfer', transfer)
 app.route('/api', api)
 
 // The client bundle sits beside the server on disk instead of behind the

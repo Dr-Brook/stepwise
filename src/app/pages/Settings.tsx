@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 import { Avatar, Badge, Button, ConfirmDialog, useToast } from '../components/ui'
-import { api, useApiMutation, useMe } from '../lib/api'
+import { ApiError, api, useApiMutation, useMe } from '../lib/api'
+import type { BackupRestoreResult, LibraryBackup } from '../../shared/types'
 
 export function Settings() {
   const { data: me } = useMe()
@@ -25,6 +26,39 @@ export function Settings() {
       window.location.href = '/'
     },
   })
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [exporting, setExporting] = useState(false)
+  const restore = useApiMutation((backup: LibraryBackup) => api<BackupRestoreResult>('/transfer/import', { method: 'POST', json: backup }), keys, {
+    onSuccess: (result) => toast(`Restored ${result.decks} decks and ${result.cards} cards`),
+  })
+
+  // The Freebuff deployment keeps its data in D1 and the cPanel one in MySQL, so
+  // moving a library means a file: download here, restore there.
+  async function downloadBackup() {
+    setExporting(true)
+    try {
+      const backup = await api<LibraryBackup>('/transfer/export')
+      const url = URL.createObjectURL(new Blob([JSON.stringify(backup)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `stepwise-backup-${new Date().toISOString().slice(0, 10)}.json`
+      link.click()
+      URL.revokeObjectURL(url)
+      toast(backup.imagesSkipped ? `Downloaded, without ${backup.imagesSkipped} images that were too large` : 'Backup downloaded')
+    } catch (error) {
+      toast(error instanceof ApiError ? error.message : 'Could not export your library')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  async function uploadBackup(file: File) {
+    try {
+      restore.mutate(JSON.parse(await file.text()) as LibraryBackup)
+    } catch {
+      toast('That file is not valid JSON')
+    }
+  }
   if (!me) return null
 
   return (
@@ -95,6 +129,44 @@ export function Settings() {
               Clear
             </Button>
           </div>
+        </div>
+      </section>
+
+      <section className="mt-8">
+        <h2 className="text-[14px] font-semibold">Backup</h2>
+        <div className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
+          <div className="flex items-center gap-3 p-4">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium">Download a backup</span>
+              <span className="block text-[12.5px] text-muted">Every deck, card, mark and session as one JSON file, with card images up to 24 MB. Use it to move your library to another deployment.</span>
+            </span>
+            <Button onClick={downloadBackup} loading={exporting}>
+              Download
+            </Button>
+          </div>
+          <div className="flex items-center gap-3 p-4">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium">Restore a backup</span>
+              <span className="block text-[12.5px] text-muted">Adds the decks and cards in that file to this library. Nothing is deleted.</span>
+            </span>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (file) void uploadBackup(file)
+              }}
+            />
+            <Button onClick={() => fileInput.current?.click()} loading={restore.isPending}>
+              Restore
+            </Button>
+          </div>
+          {restore.error && (
+            <p className="px-4 pb-3 text-[12.5px] text-danger">{restore.error instanceof ApiError ? restore.error.message : 'Could not restore that backup.'}</p>
+          )}
         </div>
       </section>
 
