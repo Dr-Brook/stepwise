@@ -35,10 +35,25 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_PORT: ${{ secrets.SSH_PORT }}
         run: |
+          set -euo pipefail
+          : "${SSH_KEY:?secret SSH_KEY is empty or not set}"
+          : "${SSH_HOST:?secret SSH_HOST is empty or not set}"
+          PORT="${SSH_PORT:-22}"
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          # A hand-typed key often carries CRLF or a stray trailing line; strip
+          # CRs and confirm it is a real private key before failing on ssh.
+          sed -i 's/\r$//' ~/.ssh/deploy_key
+          if ! grep -q "PRIVATE KEY" ~/.ssh/deploy_key; then
+            echo "::error::SSH_KEY does not look like a private key (no 'PRIVATE KEY' line). Paste the full key, BEGIN through END."
+            exit 1
+          fi
+          if ! ssh-keyscan -T 10 -p "$PORT" -H "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null; then
+            echo "::error::ssh-keyscan could not reach $SSH_HOST on port $PORT. Check SSH_HOST is the server hostname (not the website domain) and that SSH is enabled in cPanel."
+            exit 1
+          fi
 
       - name: Copy the build and restart Passenger
         env:
@@ -47,9 +62,20 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           APP_ROOT: ${{ secrets.APP_ROOT }}
         run: |
+          set -euo pipefail
+          : "${SSH_USER:?secret SSH_USER is empty or not set}"
+          : "${APP_ROOT:?secret APP_ROOT is empty or not set}"
+          PORT="${SSH_PORT:-22}"
+          if [ ! -d dist/cpanel ]; then
+            echo "::error::dist/cpanel is missing — the package step did not run."
+            exit 1
+          fi
+          # .htaccess must be delivered: DirectoryIndex app.cjs is what stops
+          # Apache answering / with the stray dev index.html (blank page).
+          # storage and tmp stay server-owned and are never deleted.
           rsync -az --delete --itemize-changes \
-            --exclude storage --exclude tmp --exclude .htaccess \
+            --exclude storage --exclude tmp \
             -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT:-22}" \
             dist/cpanel/ "${SSH_USER}@${SSH_HOST}:${APP_ROOT}/"
-          ssh -i ~/.ssh/deploy_key -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" \
-            "touch '${APP_ROOT}/tmp/restart.txt'"
+          ssh -i ~/.ssh/deploy_key -p "$PORT" "${SSH_USER}@${SSH_HOST}" \
+            "mkdir -p '${APP_ROOT}/tmp' && touch '${APP_ROOT}/tmp/restart.txt'"
