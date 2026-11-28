@@ -75,7 +75,7 @@ jobs:
           # and the environment variables set in Setup Node.js App. storage and
           # tmp stay server-owned and are never deleted.
           rsync -az --delete --itemize-changes \
-            --exclude storage --exclude tmp \
+            --exclude storage --exclude tmp --exclude .htaccess \
             -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT:-22}" \
             dist/cpanel/ "${SSH_USER}@${SSH_HOST}:${APP_ROOT}/"
           ssh -i ~/.ssh/deploy_key -p "$PORT" "${SSH_USER}@${SSH_HOST}" \

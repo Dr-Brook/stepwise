@@ -42,8 +42,9 @@ Two git flows drive it. **B** is automatic on push; **A** pulls on a click.
 `bun install --frozen-lockfile && bun run build:all` → `bun run package:cpanel` →
 `rsync --delete` of that tree into `APP_ROOT` → `touch tmp/restart.txt`.
 
-`--delete` prunes stale build files but **excludes** `storage` and `tmp`, so
-uploaded card images and the restart file are never removed.
+`--delete` prunes stale build files but **excludes** `storage`, `tmp` and
+`.htaccess`, so uploaded card images, the restart file and the Selector's
+Passenger configuration are never removed.
 
 ### Leave `.htaccess` alone
 
