@@ -106,12 +106,18 @@ export function poolFromEnv(env: NodeJS.ProcessEnv = process.env): Pool | null {
   }
   const host = env.DB_HOST ?? env.MYSQL_HOST
   if (!host) return null
+  // Half a configuration is worse than none: a pool built from a typo'd panel
+  // entry fails per query with an opaque error, so treat it as unconfigured and
+  // let requireDb name the variables that are actually missing.
+  const database = env.DB_NAME ?? env.MYSQL_DATABASE
+  const user = env.DB_USER ?? env.MYSQL_USER
+  if (!database || !user) return null
   return mysql.createPool({
     host,
     port: Number(env.DB_PORT ?? env.MYSQL_PORT ?? 3306),
-    user: env.DB_USER ?? env.MYSQL_USER,
+    user,
     password: env.DB_PASSWORD ?? env.MYSQL_PASSWORD,
-    database: env.DB_NAME ?? env.MYSQL_DATABASE,
+    database,
     connectionLimit: 8,
     // DATE() comes back as `YYYY-MM-DD` strings, which is what the stats and
     // streak queries compare against.

@@ -1572,9 +1572,28 @@ function ensureMysqlSchema(pool) {
 }
 //#endregion
 //#region server/context.ts
-/** The cPanel-specific half of the 503: where to put the variables, and where we looked. */
+var DB_VARS = [
+	"DB_HOST",
+	"DB_NAME",
+	"DB_USER",
+	"DB_PASSWORD"
+];
+/**
+* The cPanel-specific half of the 503. Names which variables are present, never
+* their values: "no database" and "a database with a variable typo in its name"
+* look identical from the browser otherwise, and the panel is easy to fill in
+* wrongly (`DB_HOST` under `DB_HOSTNAME`, a value saved without pressing Save).
+*/
 function databaseHint() {
-	return `${envFilesLoaded.length > 0 ? `Read ${envFilesLoaded.join(", ")} and the process environment.` : `No .env file was found in ${APP_ROOT}.`} Set DATABASE_URL, or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, in cPanel -> Setup Node.js App -> Environment variables (one per row), save, then Restart the app. Creating .env in ${APP_ROOT} with those lines works too.`;
+	const looked = envFilesLoaded.length > 0 ? `Read ${envFilesLoaded.join(", ")}.` : `No .env file was found in ${APP_ROOT}.`;
+	const set = (name) => (process.env[name] ?? "").trim() !== "";
+	let found;
+	if (set("DATABASE_URL")) found = "DATABASE_URL is set but could not be parsed as mysql://user:pass@host/database.";
+	else {
+		const missing = DB_VARS.filter((name) => !set(name));
+		found = missing.length === DB_VARS.length ? `None of ${DB_VARS.join(", ")} is set in the process environment.` : missing.length === 0 ? "All four DB_* variables are set." : `Missing: ${missing.join(", ")}.`;
+	}
+	return `${looked} ${found} Set them in cPanel -> Setup Node.js App -> Environment variables (one per row), save, then Restart the app, or create .env in ${APP_ROOT} with those lines.`;
 }
 /**
 * Replaces the Worker's `requireDb`: checks the MySQL adapter is present,
@@ -1897,12 +1916,15 @@ function poolFromEnv(env = process.env) {
 	});
 	const host = env.DB_HOST ?? env.MYSQL_HOST;
 	if (!host) return null;
+	const database = env.DB_NAME ?? env.MYSQL_DATABASE;
+	const user = env.DB_USER ?? env.MYSQL_USER;
+	if (!database || !user) return null;
 	return mysql.createPool({
 		host,
 		port: Number(env.DB_PORT ?? env.MYSQL_PORT ?? 3306),
-		user: env.DB_USER ?? env.MYSQL_USER,
+		user,
 		password: env.DB_PASSWORD ?? env.MYSQL_PASSWORD,
-		database: env.DB_NAME ?? env.MYSQL_DATABASE,
+		database,
 		connectionLimit: 8,
 		dateStrings: true,
 		charset: "utf8mb4"
@@ -1945,6 +1967,12 @@ app.notFound(async (c) => {
 });
 app.onError((error, c) => {
 	console.error("[stepwise]", error);
+	const code = error.code;
+	if (typeof code === "string" && (code.startsWith("ER_") || code.startsWith("ECONN") || code === "ETIMEDOUT")) return c.json({
+		error: "database_unreachable",
+		message: `MySQL refused the connection (${code}).`,
+		hint: `Check DB_NAME, DB_USER and DB_PASSWORD in cPanel -> Setup Node.js App -> Environment variables, or in ${APP_ROOT}/.env, then Restart the app. ${code === "ER_ACCESS_DENIED_ERROR" ? "The password is wrong, or the user was never attached to this database." : code === "ER_BAD_DB_ERROR" ? "That database does not exist under that exact name." : "The server name is wrong, or MySQL is not accepting connections."}`
+	}, 503);
 	return c.json({ error: "Something went wrong." }, 500);
 });
 if (pool) ensureMysqlSchema(pool).then(() => console.log("[stepwise] mysql schema ready")).catch((error) => console.error("[stepwise] mysql schema failed:", error instanceof Error ? error.message : error));
