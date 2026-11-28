@@ -994,7 +994,7 @@ account.delete("/account/data", async (c) => {
 //#endregion
 //#region src/worker/routes/decks.ts
 var decks = new Hono();
-var MODES = /* @__PURE__ */ new Set([
+var MODES$1 = /* @__PURE__ */ new Set([
 	"flashcards",
 	"learn",
 	"match"
@@ -1172,7 +1172,7 @@ decks.post("/:id/sessions", async (c) => {
 	const owner = c.get("user").sub;
 	const deckId = c.req.param("id");
 	const input = await c.req.json();
-	if (!input.mode || !MODES.has(input.mode)) return c.json({ error: "Unknown study mode." }, 400);
+	if (!input.mode || !MODES$1.has(input.mode)) return c.json({ error: "Unknown study mode." }, 400);
 	const results = (input.results ?? []).filter((r) => typeof r.cardId === "string" && typeof r.correct === "boolean").slice(0, 500);
 	if (results.length === 0) return c.json({ error: "Nothing to record." }, 400);
 	if (!await db.prepare(`SELECT id FROM decks WHERE owner_sub = ? AND id = ?`).bind(owner, deckId).first()) return c.json({ error: "Not found." }, 404);
@@ -1215,6 +1215,239 @@ decks.post("/:id/sessions", async (c) => {
 		total,
 		accuracy: total ? Math.round(score / total * 100) : 0
 	} }, 201);
+});
+//#endregion
+//#region src/worker/routes/transfer.ts
+var transfer = new Hono();
+var VERSION = 1;
+var MAX_DECKS = 5e3;
+var MAX_CARDS = 6e4;
+var MAX_IMAGE_CHARS = 25165824;
+var CHUNK = 40;
+var MODES = /* @__PURE__ */ new Set([
+	"flashcards",
+	"learn",
+	"match"
+]);
+var text = (value, limit = 300) => typeof value === "string" ? value.slice(0, limit).trim() : "";
+var optionalText = (value, limit = 300) => text(value, limit) || null;
+var count = (value) => Number.isFinite(Number(value)) ? Math.max(0, Math.round(Number(value))) : 0;
+var optionalCount = (value) => value === null || value === void 0 ? null : count(value);
+function image(value) {
+	if (!value || typeof value !== "object") return void 0;
+	const raw = value;
+	if (typeof raw.data !== "string" || raw.data.length === 0 || raw.data.length > MAX_IMAGE_CHARS) return void 0;
+	return {
+		type: typeof raw.type === "string" ? raw.type.slice(0, 64) : "image/jpeg",
+		data: raw.data
+	};
+}
+/** Validates an uploaded backup and keeps only the fields the schema knows. */
+function parseBackup(input) {
+	if (!input || typeof input !== "object") throw new Error("That file is not a Stepwise backup.");
+	const raw = input;
+	if (raw.version !== VERSION) throw new Error("That backup was made by a different version of Stepwise.");
+	const decks = Array.isArray(raw.decks) ? raw.decks : [];
+	const cards = Array.isArray(raw.cards) ? raw.cards : [];
+	if (decks.length === 0) throw new Error("That backup has no decks in it.");
+	if (decks.length > MAX_DECKS) throw new Error(`That backup has more than ${MAX_DECKS} decks.`);
+	if (cards.length > MAX_CARDS) throw new Error(`That backup has more than ${MAX_CARDS} cards.`);
+	return {
+		version: VERSION,
+		exportedAt: count(raw.exportedAt),
+		decks: decks.map((deck, index) => ({
+			id: text(deck.id, 64) || `deck-${index}`,
+			title: text(deck.title, 80) || "Untitled deck",
+			description: optionalText(deck.description),
+			section: optionalText(deck.section, 80),
+			chapter: optionalText(deck.chapter, 80),
+			topic: optionalText(deck.topic, 80),
+			hue: count(deck.hue) || 250,
+			createdAt: count(deck.createdAt),
+			updatedAt: count(deck.updatedAt),
+			lastStudiedAt: optionalCount(deck.lastStudiedAt)
+		})),
+		cards: cards.map((card, index) => ({
+			id: text(card.id, 64) || `card-${index}`,
+			deckId: text(card.deckId, 64),
+			term: text(card.term, 300),
+			definition: text(card.definition, 600),
+			position: count(card.position),
+			createdAt: count(card.createdAt),
+			...image(card.image) ? { image: image(card.image) } : {}
+		})),
+		progress: (Array.isArray(raw.progress) ? raw.progress : []).map((entry) => ({
+			cardId: text(entry.cardId, 64),
+			deckId: text(entry.deckId, 64),
+			correct: count(entry.correct),
+			incorrect: count(entry.incorrect),
+			streak: count(entry.streak),
+			mastery: Math.min(100, count(entry.mastery)),
+			nextDue: optionalCount(entry.nextDue),
+			lastSeen: optionalCount(entry.lastSeen)
+		})),
+		sessions: (Array.isArray(raw.sessions) ? raw.sessions : []).filter((session) => MODES.has(session.mode)).map((session) => ({
+			id: text(session.id, 64),
+			deckId: text(session.deckId, 64),
+			mode: session.mode,
+			score: count(session.score),
+			total: count(session.total),
+			durationMs: count(session.durationMs),
+			createdAt: count(session.createdAt)
+		}))
+	};
+}
+function toBase64(bytes) {
+	let binary = "";
+	for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+	return btoa(binary);
+}
+function fromBase64(data) {
+	const binary = atob(data);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+	return bytes;
+}
+transfer.get("/export", async (c) => {
+	const db = c.get("db");
+	const owner = c.get("user").sub;
+	const [deckRows, cardRows, progressRows, sessionRows] = await db.batch([
+		db.prepare(`SELECT * FROM decks WHERE owner_sub = ?`).bind(owner),
+		db.prepare(`SELECT * FROM cards WHERE owner_sub = ?`).bind(owner),
+		db.prepare(`SELECT * FROM card_progress WHERE owner_sub = ?`).bind(owner),
+		db.prepare(`SELECT * FROM sessions WHERE owner_sub = ?`).bind(owner)
+	]);
+	const bucket = c.env.FILES;
+	let budget = MAX_IMAGE_CHARS;
+	let imagesSkipped = 0;
+	const cards = [];
+	for (const row of cardRows.results) {
+		const card = {
+			id: String(row.id),
+			deckId: String(row.deck_id),
+			term: String(row.term ?? ""),
+			definition: String(row.definition ?? ""),
+			position: count(row.position),
+			createdAt: count(row.created_at)
+		};
+		if (typeof row.image_key === "string" && bucket) {
+			const object = await bucket.get(row.image_key);
+			if (object) {
+				const encoded = toBase64(new Uint8Array(await new Response(object.body).arrayBuffer()));
+				if (encoded.length <= budget) {
+					budget -= encoded.length;
+					card.image = {
+						type: object.httpMetadata?.contentType ?? "image/jpeg",
+						data: encoded
+					};
+				} else imagesSkipped++;
+			} else imagesSkipped++;
+		}
+		cards.push(card);
+	}
+	const backup = {
+		version: VERSION,
+		exportedAt: now(),
+		decks: deckRows.results.map((row) => ({
+			id: String(row.id),
+			title: String(row.title ?? ""),
+			description: row.description ?? null,
+			section: row.section ?? null,
+			chapter: row.chapter ?? null,
+			topic: row.topic ?? null,
+			hue: count(row.hue),
+			createdAt: count(row.created_at),
+			updatedAt: count(row.updated_at),
+			lastStudiedAt: optionalCount(row.last_studied_at)
+		})),
+		cards,
+		progress: progressRows.results.map((row) => ({
+			cardId: String(row.card_id),
+			deckId: String(row.deck_id),
+			correct: count(row.correct),
+			incorrect: count(row.incorrect),
+			streak: count(row.streak),
+			mastery: count(row.mastery),
+			nextDue: optionalCount(row.next_due),
+			lastSeen: optionalCount(row.last_seen)
+		})),
+		sessions: sessionRows.results.map((row) => ({
+			id: String(row.id),
+			deckId: String(row.deck_id),
+			mode: row.mode,
+			score: count(row.score),
+			total: count(row.total),
+			durationMs: count(row.duration_ms),
+			createdAt: count(row.created_at)
+		}))
+	};
+	if (imagesSkipped) backup.imagesSkipped = imagesSkipped;
+	return privateJson(c, backup);
+});
+transfer.post("/import", async (c) => {
+	const db = c.get("db");
+	const owner = c.get("user").sub;
+	const bucket = c.env.FILES;
+	let backup;
+	try {
+		backup = parseBackup(await c.req.json());
+	} catch (error) {
+		return c.json({ error: error instanceof Error ? error.message : "That file is not a Stepwise backup." }, 400);
+	}
+	const t = now();
+	const deckIds = /* @__PURE__ */ new Map();
+	const cardIds = /* @__PURE__ */ new Map();
+	const statements = [];
+	backup.decks.forEach((deck, index) => {
+		const deckId = id();
+		deckIds.set(deck.id, deckId);
+		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, last_studied_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, deck.section, deck.chapter, deck.topic, deck.hue, deck.lastStudiedAt, deck.createdAt || t + index, deck.updatedAt || deck.createdAt || t + index));
+	});
+	let images = 0;
+	let skippedCards = 0;
+	for (const card of backup.cards) {
+		const deckId = deckIds.get(card.deckId);
+		if (!deckId || !card.term || !card.definition) {
+			skippedCards++;
+			continue;
+		}
+		const cardId = id();
+		cardIds.set(card.id, cardId);
+		let imageKey = null;
+		if (card.image && bucket) try {
+			const key = `${owner}/cards/${cardId}/${crypto.randomUUID()}`;
+			await bucket.put(key, fromBase64(card.image.data), { httpMetadata: { contentType: card.image.type } });
+			imageKey = key;
+			images++;
+		} catch (error) {
+			console.error("[transfer] could not store an imported image", error);
+		}
+		statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, image_key, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(cardId, owner, deckId, card.term, card.definition, imageKey, card.position, card.createdAt || t));
+	}
+	let progress = 0;
+	for (const entry of backup.progress) {
+		const cardId = cardIds.get(entry.cardId);
+		const deckId = deckIds.get(entry.deckId);
+		if (!cardId || !deckId) continue;
+		statements.push(db.prepare(`INSERT INTO card_progress (card_id, owner_sub, deck_id, correct, incorrect, streak, mastery, next_due, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(cardId, owner, deckId, entry.correct, entry.incorrect, entry.streak, entry.mastery, entry.nextDue, entry.lastSeen));
+		progress++;
+	}
+	let sessions = 0;
+	for (const session of backup.sessions) {
+		const deckId = deckIds.get(session.deckId);
+		if (!deckId) continue;
+		statements.push(db.prepare(`INSERT INTO sessions (id, owner_sub, deck_id, mode, score, total, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, session.mode, session.score, session.total, session.durationMs, session.createdAt || t));
+		sessions++;
+	}
+	for (let i = 0; i < statements.length; i += CHUNK) await db.batch(statements.slice(i, i + CHUNK));
+	return privateJson(c, {
+		decks: deckIds.size,
+		cards: cardIds.size,
+		progress,
+		sessions,
+		images,
+		skippedCards
+	}, 201);
 });
 //#endregion
 //#region server/schema.ts
@@ -1485,6 +1718,7 @@ function diskBucket(root) {
 			if (typeof value === "string") await writeFile(full, value);
 			else if (value instanceof Blob) await writeFile(full, Buffer.from(await value.arrayBuffer()));
 			else if (value instanceof ArrayBuffer) await writeFile(full, Buffer.from(value));
+			else if (value instanceof Uint8Array) await writeFile(full, value);
 			else await pipeline(Readable.fromWeb(value), createWriteStream(full));
 			await writeFile(`${full}.type`, options?.httpMetadata?.contentType ?? DEFAULT_TYPE);
 		},
@@ -1659,6 +1893,7 @@ var api = new Hono();
 api.use("*", requireDb, requireUser);
 api.route("/", account);
 api.route("/decks", decks);
+api.route("/transfer", transfer);
 app.route("/api", api);
 app.use("*", serveStatic({ root: clientDir }));
 app.notFound(async (c) => {

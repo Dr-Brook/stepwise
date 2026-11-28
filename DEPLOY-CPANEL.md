@@ -87,6 +87,28 @@ serving the old bundle.
 
 ---
 
+## Moving your library between deployments
+
+The Freebuff site keeps its data in D1 and this deployment in MySQL, so the two
+databases cannot be read across. Both runtimes share the same endpoints, so move
+the library as a file:
+
+1. On the deployment that has the data: **Settings → Download a backup**. That is
+   one JSON file with decks, cards, marks, sessions and card images (images until
+   the file reaches 24 MB; anything past that is counted in `imagesSkipped`).
+2. On the deployment you are moving to: **Settings → Restore a backup**, pick the
+   file. Decks and cards are added with new ids, and marks and sessions are
+   remapped onto them. Nothing is deleted, so importing twice gives you two copies.
+
+The starter library is not part of this: a new account is seeded with the 22
+decks automatically on first sign-in, so a backup from a seeded account restores
+a second copy of those decks. Clear the library first (**Settings → Clear**) if you
+want exactly what the file contains.
+
+For a media library larger than 24 MB, re-import the `.apkg` on the new host
+instead of moving images through JSON — the importer uploads pictures one card at
+a time and has no size limit.
+
 ## Checking a deploy
 
 ```sh

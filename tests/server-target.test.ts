@@ -46,6 +46,12 @@ test('the disk bucket stores objects with their content type and refuses escapes
     expect(stored?.httpMetadata.contentType).toBe('image/png')
     expect(await new Response(stored?.body).text()).toBe('PNG-ish bytes')
 
+    // Backups import images as raw bytes, not streams.
+    await bucket.put('owner/cards/card-2/pic', new Uint8Array([1, 2, 3]), { httpMetadata: { contentType: 'image/png' } })
+    const raw = await bucket.get('owner/cards/card-2/pic')
+    expect(new Uint8Array(await new Response(raw?.body).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
+    expect(raw?.httpMetadata.contentType).toBe('image/png')
+
     expect(await bucket.get('owner/cards/missing')).toBeNull()
     await bucket.delete('owner/cards/card-1/pic')
     expect(await bucket.get('owner/cards/card-1/pic')).toBeNull()
