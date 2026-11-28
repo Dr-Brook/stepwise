@@ -1956,6 +1956,11 @@ api.route("/", account);
 api.route("/decks", decks);
 api.route("/transfer", transfer);
 app.route("/api", api);
+app.use("*", async (c, next) => {
+	const path = c.req.path;
+	if (path === "/dist" || path.startsWith("/dist/") || path === "/node_modules" || path.startsWith("/node_modules/")) return c.text("Not found.", 404);
+	await next();
+});
 app.use("*", serveStatic({ root: clientDir }));
 app.notFound(async (c) => {
 	if (c.req.path.startsWith("/api/")) return c.json({ error: "Not found." }, 404);

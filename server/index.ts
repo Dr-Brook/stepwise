@@ -55,6 +55,18 @@ api.route('/decks', decks)
 api.route('/transfer', transfer)
 app.route('/api', api)
 
+// The cPanel application root doubles as the web root, so these paths must not
+// fall through to the SPA fallback below or, worse, be served off disk by the
+// web server. The .htaccess rules are the first line; this is the one that works
+// whatever the rewrite engine decides to honour.
+app.use('*', async (c, next) => {
+  const path = c.req.path
+  if (path === '/dist' || path.startsWith('/dist/') || path === '/node_modules' || path.startsWith('/node_modules/')) {
+    return c.text('Not found.', 404)
+  }
+  await next()
+})
+
 // The client bundle sits beside the server on disk instead of behind the
 // Worker's ASSETS binding.
 app.use('*', serveStatic({ root: clientDir }))
