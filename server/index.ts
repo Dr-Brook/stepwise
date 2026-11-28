@@ -71,6 +71,22 @@ app.notFound(async (c) => {
 
 app.onError((error, c) => {
   console.error('[stepwise]', error)
+  // MySQL failures are the usual cPanel problem and each one has a distinct
+  // code: ER_ACCESS_DENIED_ERROR (wrong password), ER_BAD_DB_ERROR (wrong
+  // DB_NAME), ECONNREFUSED (wrong host or socket), and the user not being
+  // attached to the database (ER_DBACCESS_DENIED_ERROR). Reporting the code,
+  // and never the credentials, turns an opaque 500 into a fixable message.
+  const code = (error as { code?: unknown }).code
+  if (typeof code === 'string' && (code.startsWith('ER_') || code.startsWith('ECONN') || code === 'ETIMEDOUT')) {
+    return c.json(
+      {
+        error: 'database_unreachable',
+        message: `MySQL refused the connection (${code}).`,
+        hint: `Check DB_NAME, DB_USER and DB_PASSWORD in cPanel -> Setup Node.js App -> Environment variables, or in ${APP_ROOT}/.env, then Restart the app. ${code === 'ER_ACCESS_DENIED_ERROR' ? 'The password is wrong, or the user was never attached to this database.' : code === 'ER_BAD_DB_ERROR' ? 'That database does not exist under that exact name.' : 'The server name is wrong, or MySQL is not accepting connections.'}`,
+      },
+      503,
+    )
+  }
   return c.json({ error: 'Something went wrong.' }, 500)
 })
 

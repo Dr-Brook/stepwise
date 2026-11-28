@@ -5,10 +5,29 @@ import { APP_ROOT, envFilesLoaded } from './env'
 import type { SqlDb } from './mysql'
 import { ensureMysqlSchema } from './schema'
 
-/** The cPanel-specific half of the 503: where to put the variables, and where we looked. */
+const DB_VARS = ['DB_HOST', 'DB_NAME', 'DB_USER', 'DB_PASSWORD'] as const
+
+/**
+ * The cPanel-specific half of the 503. Names which variables are present, never
+ * their values: "no database" and "a database with a variable typo in its name"
+ * look identical from the browser otherwise, and the panel is easy to fill in
+ * wrongly (`DB_HOST` under `DB_HOSTNAME`, a value saved without pressing Save).
+ */
 function databaseHint(): string {
-  const looked = envFilesLoaded.length > 0 ? `Read ${envFilesLoaded.join(', ')} and the process environment.` : `No .env file was found in ${APP_ROOT}.`
-  return `${looked} Set DATABASE_URL, or DB_HOST, DB_NAME, DB_USER and DB_PASSWORD, in cPanel -> Setup Node.js App -> Environment variables (one per row), save, then Restart the app. Creating .env in ${APP_ROOT} with those lines works too.`
+  const looked = envFilesLoaded.length > 0 ? `Read ${envFilesLoaded.join(', ')}.` : `No .env file was found in ${APP_ROOT}.`
+  const set = (name: string) => (process.env[name] ?? '').trim() !== ''
+  let found: string
+  if (set('DATABASE_URL')) {
+    found = 'DATABASE_URL is set but could not be parsed as mysql://user:pass@host/database.'
+  } else {
+    const missing = DB_VARS.filter((name) => !set(name))
+    found = missing.length === DB_VARS.length
+      ? `None of ${DB_VARS.join(', ')} is set in the process environment.`
+      : missing.length === 0
+        ? 'All four DB_* variables are set.'
+        : `Missing: ${missing.join(', ')}.`
+  }
+  return `${looked} ${found} Set them in cPanel -> Setup Node.js App -> Environment variables (one per row), save, then Restart the app, or create .env in ${APP_ROOT} with those lines.`
 }
 
 /**
