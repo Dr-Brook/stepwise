@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
-import type { Card, Deck, Me, Session, SessionResult, Stats, StudyMode } from '../../shared/types'
+import type { Card, Deck, Me, Session, SessionResult, Stats, StudyMode, TutorMessage, TutorReply } from '../../shared/types'
 
 export class ApiError extends Error {
   constructor(
@@ -69,6 +69,10 @@ export function recordSession(deckId: string, mode: StudyMode, results: SessionR
     method: 'POST',
     json: { mode, results, durationMs },
   })
+}
+
+export function sendTutorMessage(messages: TutorMessage[]) {
+  return api<TutorReply>('/tutor/chat', { method: 'POST', json: { messages } })
 }
 
 export async function uploadCardImage(deckId: string, cardId: string, file: File) {

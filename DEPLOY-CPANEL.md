@@ -146,3 +146,26 @@ with the one in `dist/client/index.html` for the build you just shipped.
 | 503 from the web server | app failed to spawn: Node version, missing files, or document root ≠ application root |
 | Site shows the old build (Option A) | `dist/` was not rebuilt and committed before the pull |
 | `ENOSPC` | disk quota; `storage/` holds the card images |
+
+## Optional: the AI tutor
+
+The Tutor page answers from the learner's own cards and the app's guide. It calls an
+OpenAI-compatible chat endpoint from the **server**, so the key is never in the browser
+bundle. Without a key the page explains what to add; every other part of the app works
+as before.
+
+Add these to the application environment (cPanel → Setup Node.js App → Environment
+variables, or `.env` in the application root) and restart:
+
+```
+TUTOR_API_KEY=...            # FIREWORKS_API_KEY or OPENAI_API_KEY also work
+TUTOR_MODEL=...              # a chat model id from your provider's catalog
+TUTOR_BASE_URL=https://api.fireworks.ai/inference/v1
+```
+
+`TUTOR_BASE_URL` defaults to Fireworks' OpenAI-compatible endpoint, so any compatible
+provider (or a different Fireworks model) needs only the key and the model id.
+
+Each account may send **60 tutor messages per UTC day**. The counter lives in the
+`tutor_usage` table and resets at midnight UTC; flashcards, Learn, Match and the guide
+stay unlimited.
