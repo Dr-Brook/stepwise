@@ -26,7 +26,7 @@ function Gate() {
     )
   }
   if (me.error instanceof ApiError && me.error.status === 401) return <SignIn />
-  if (me.error) return <SetupNeeded message={me.error.message} />
+  if (me.error) return <SetupNeeded message={me.error.message} hint={me.error instanceof ApiError ? me.error.hint : undefined} />
   return (
     <Routes>
       <Route element={<Shell />}>

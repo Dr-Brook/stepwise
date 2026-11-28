@@ -11,6 +11,7 @@ import { decks } from '../src/worker/routes/decks'
 import { transfer } from '../src/worker/routes/transfer'
 import { auth, requireUser } from './auth'
 import { requireDb } from './context'
+import { APP_ROOT, loadEnvFiles } from './env'
 import { diskBucket } from './files'
 import { createDb, poolFromEnv } from './mysql'
 import { ensureMysqlSchema } from './schema'
@@ -19,17 +20,17 @@ import { ensureMysqlSchema } from './schema'
 // instead of D1, a storage directory instead of R2, and its own sessions
 // instead of Sign in with Freebuff.
 
-try {
-  // Node's built-in .env support, for local runs; cPanel passes real env vars.
-  process.loadEnvFile?.()
-} catch {
-  // No .env file, which is normal on the server.
-}
+// Real environment variables (cPanel's Setup Node.js App panel) win over the
+// file, so a leftover .env can never mask what the host was configured with.
+const loadedEnv = loadEnvFiles()
+if (loadedEnv.length > 0) console.log(`[stepwise] env from ${loadedEnv.join(', ')}`)
 
 const port = Number(process.env.PORT) || 3000
 const hostname = process.env.HOST || undefined
-const clientDir = resolve(process.env.CLIENT_DIR ?? 'dist/client')
-const storageDir = resolve(process.env.STORAGE_DIR ?? 'storage')
+// Both paths are anchored to the application root, not the cwd Passenger
+// happens to start in.
+const clientDir = resolve(APP_ROOT, process.env.CLIENT_DIR ?? 'dist/client')
+const storageDir = resolve(APP_ROOT, process.env.STORAGE_DIR ?? 'storage')
 
 const pool = poolFromEnv()
 const db = pool ? createDb(pool) : null
@@ -77,6 +78,10 @@ if (pool) {
   ensureMysqlSchema(pool)
     .then(() => console.log('[stepwise] mysql schema ready'))
     .catch((error: unknown) => console.error('[stepwise] mysql schema failed:', error instanceof Error ? error.message : error))
+} else {
+  console.warn(
+    `[stepwise] no MySQL configuration: set DB_HOST/DB_NAME/DB_USER/DB_PASSWORD or DATABASE_URL in cPanel -> Setup Node.js App (application root ${APP_ROOT}), then Restart. /api routes answer 503 until then.`,
+  )
 }
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {

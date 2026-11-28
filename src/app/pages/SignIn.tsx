@@ -144,7 +144,7 @@ function FreebuffSignIn() {
   )
 }
 
-export function SetupNeeded({ message }: { message: string }) {
+export function SetupNeeded({ message, hint }: { message: string; hint?: string }) {
   return (
     <div className="grid min-h-screen place-items-center p-6">
       <div className="max-w-md text-center">
@@ -153,7 +153,7 @@ export function SetupNeeded({ message }: { message: string }) {
         </div>
         <h1 className="mt-4 text-[20px] font-semibold tracking-tight">Almost there</h1>
         <p className="mt-2 text-[14px] leading-relaxed text-muted">{message}</p>
-        <p className="mt-4 text-[13px] text-faint">In Freebuff, ask the agent to add D1 storage named DB and R2 storage named FILES, then deploy again.</p>
+        <p className="mt-4 text-[13px] text-faint">{hint ?? 'In Freebuff, ask the agent to add D1 storage named DB and R2 storage named FILES, then deploy again.'}</p>
       </div>
     </div>
   )
