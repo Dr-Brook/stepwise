@@ -12,5 +12,6 @@ deployment:
     - /bin/rm -rf "$DEPLOYPATH/dist"
     - /bin/cp -Rf dist "$DEPLOYPATH/dist"
     - /bin/cp -f app.cjs package.json "$DEPLOYPATH/"
+    - /bin/cp -f public/.htaccess "$DEPLOYPATH/.htaccess"
     - /bin/mkdir -p "$DEPLOYPATH/tmp"
     - /bin/touch "$DEPLOYPATH/tmp/restart.txt"
