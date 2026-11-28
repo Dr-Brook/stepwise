@@ -12,6 +12,8 @@ deployment:
     - /bin/rm -rf "$DEPLOYPATH/dist"
     - /bin/cp -Rf dist "$DEPLOYPATH/dist"
     - /bin/cp -f app.cjs package.json "$DEPLOYPATH/"
-    - /bin/cp -f public/.htaccess "$DEPLOYPATH/.htaccess"
+    # .htaccess is deliberately not written here: the Node.js Selector owns the
+    # application root's .htaccess, and overwriting it drops the Passenger
+    # configuration and the environment variables set in Setup Node.js App.
     - /bin/mkdir -p "$DEPLOYPATH/tmp"
     - /bin/touch "$DEPLOYPATH/tmp/restart.txt"

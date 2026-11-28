@@ -42,9 +42,25 @@ Two git flows drive it. **B** is automatic on push; **A** pulls on a click.
 `bun install --frozen-lockfile && bun run build:all` → `bun run package:cpanel` →
 `rsync --delete` of that tree into `APP_ROOT` → `touch tmp/restart.txt`.
 
-`--delete` prunes stale build files but **excludes** `storage`, `tmp` and
-`.htaccess`, so uploaded card images, the restart file and Passenger's
-directives are never removed.
+`--delete` prunes stale build files but **excludes** `storage` and `tmp`, so
+uploaded card images and the restart file are never removed.
+
+### Leave `.htaccess` alone
+
+The Node.js Selector owns the application root's `.htaccess`: it writes the
+Passenger directives there and rewrites the file whenever the app is edited, and
+the environment variables added in **Setup Node.js App** live in that
+configuration. Neither deploy path ships a `.htaccess` for that reason — a
+deployed copy silently removes the Passenger config and the variables, so the
+app starts with `process.env` empty and answers 503 while looking perfectly
+configured in cPanel.
+
+If the app has stopped starting after an edit in cPanel, open **Setup Node.js
+App**, press **Restart** (or re-save the app) to have the Selector write its
+`.htaccess` again.
+
+The block on `/dist` and `/node_modules` is enforced by the Node app itself, so
+it keeps working whatever happens to the server config.
 
 ---
 
