@@ -40,9 +40,19 @@ RedirectMatch 404 ^/package\.json$
 # the RedirectMatch lines stay for plain Apache.
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  RewriteRule ^(?:dist/server|node_modules)(?:/|$) - [R=404,L,NC]
-  RewriteRule ^dist/[^/]+\.zip$ - [R=404,L,NC]
+  # In .htaccess the pattern is matched against the path without its leading
+  # slash, so this blocks /dist/server/... and /node_modules/... . [F] is used
+  # rather than [R=404] because a forbidden response is honoured by every
+  # rewrite engine, LiteSpeed's included.
+  RewriteRule ^(?:dist/server|node_modules)(?:/|$) - [F,L,NC]
+  RewriteRule ^dist/[^/]+\.zip$ - [F,L,NC]
 </IfModule>
+
+# Belt and braces: the server bundle is the only .mjs we ship, and the client
+# build emits plain .js, so denying the extension cannot break the app.
+<FilesMatch "\.mjs$">
+  Require all denied
+</FilesMatch>
 
 RedirectMatch 404 ^/dist/server(/.*)?$
 RedirectMatch 404 ^/node_modules(/.*)?$
