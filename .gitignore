@@ -1,5 +1,10 @@
 node_modules
-dist
+# The build output the cPanel app runs is committed (dist/client + dist/server)
+# so a plain `git pull` on the server is a deploy; the Worker bundle and the
+# upload zip are not.
+dist/*
+!dist/client/
+!dist/server/
 storage
 .wrangler
 .dev.vars

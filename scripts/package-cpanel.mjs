@@ -1,0 +1,48 @@
+// Builds dist/stepwise-cpanel.zip: exactly the files the cPanel application
+// root needs, and nothing else. Upload the zip, extract it in the application
+// root, then Restart — there is no install step, because shared hosts routinely
+// die running `npm install` (CloudLinux memory limits) and this bundle carries
+// its own node_modules.
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const pkg = JSON.parse(readFileSync(`${root}package.json`, 'utf8'))
+const out = `${root}dist/cpanel`
+const zip = `${root}dist/stepwise-cpanel.zip`
+
+rmSync(out, { recursive: true, force: true })
+rmSync(zip, { force: true })
+mkdirSync(`${out}/dist`, { recursive: true })
+
+cpSync(`${root}app.cjs`, `${out}/app.cjs`)
+
+// Only the three runtime dependencies, so the install is small and the
+// application root stays within quota.
+const dependencies = {}
+for (const name of ['@hono/node-server', 'hono', 'mysql2']) dependencies[name] = pkg.dependencies[name]
+writeFileSync(
+  `${out}/package.json`,
+  JSON.stringify(
+    {
+      name: 'stepwise',
+      private: true,
+      version: pkg.version,
+      scripts: { start: 'node app.cjs' },
+      dependencies,
+      engines: { node: '>=22' },
+    },
+    null,
+    2,
+  ) + '\n',
+)
+
+cpSync(`${root}dist/client`, `${out}/dist/client`, { recursive: true })
+cpSync(`${root}dist/server`, `${out}/dist/server`, { recursive: true })
+
+// --omit=peer drops mysql2's type-only peer (@types/node), which nothing needs
+// at runtime and which is bigger than the rest of the bundle.
+execFileSync('npm', ['install', '--omit=dev', '--omit=peer', '--no-audit', '--no-fund', '--no-package-lock'], { cwd: out, stdio: 'inherit' })
+execFileSync('zip', ['-qr', zip, '.'], { cwd: out })
+console.log(`packaged ${zip}`)

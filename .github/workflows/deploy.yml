@@ -1,0 +1,55 @@
+name: Deploy to cPanel
+
+# Option B — every push to main builds the bundle on GitHub's runners (never on
+# the shared host, whose memory limit kills `npm install`), copies it to the
+# cPanel application root over SSH and asks Passenger to reload. The bundle
+# carries its own node_modules, so the server never installs anything.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: cpanel-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Build the client and the Node bundle
+        run: bun install --frozen-lockfile && bun run build:all
+
+      - name: Package the application root
+        run: bun run package:cpanel
+
+      - name: Prepare the SSH key
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -p "${SSH_PORT:-22}" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Copy the build and restart Passenger
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          APP_ROOT: ${{ secrets.APP_ROOT }}
+        run: |
+          rsync -az --delete --itemize-changes \
+            --exclude storage --exclude tmp --exclude .htaccess \
+            -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT:-22}" \
+            dist/cpanel/ "${SSH_USER}@${SSH_HOST}:${APP_ROOT}/"
+          ssh -i ~/.ssh/deploy_key -p "${SSH_PORT:-22}" "${SSH_USER}@${SSH_HOST}" \
+            "touch '${APP_ROOT}/tmp/restart.txt'"
