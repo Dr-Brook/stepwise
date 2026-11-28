@@ -41,10 +41,15 @@ RedirectMatch 404 ^/package\.json$
 <IfModule mod_rewrite.c>
   RewriteEngine On
   # In .htaccess the pattern is matched against the path without its leading
-  # slash, so this blocks /dist/server/... and /node_modules/... . [F] is used
+  # slash, so these block /dist/server/... and /node_modules/... . [F] is used
   # rather than [R=404] because a forbidden response is honoured by every
   # rewrite engine, LiteSpeed's included.
-  RewriteRule ^(?:dist/server|node_modules)(?:/|$) - [F,L,NC]
+  #
+  # One plain prefix match per rule, deliberately: LiteSpeed silently drops a
+  # rewrite rule it cannot parse rather than failing loudly, and a grouped
+  # pattern like ^(?:dist/server|node_modules) never matched there.
+  RewriteRule ^dist/server - [F,L,NC]
+  RewriteRule ^node_modules - [F,L,NC]
   RewriteRule ^dist/[^/]+\.zip$ - [F,L,NC]
 </IfModule>
 
