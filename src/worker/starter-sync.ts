@@ -35,9 +35,19 @@ function insertCard(db: D1Database, owner: string, deckId: string, term: string,
     .bind(id(), owner, deckId, term, definition, position, term, createdAt)
 }
 
-type Starter = { deck: SeedDeck; hash: string }
+// One starter with its filing resolved once, so no caller looks up FILING again.
+type Starter = { deck: SeedDeck; hash: string; section: string | null; chapter: string | null; topic: string | null }
 
-const STARTERS: Starter[] = decks.map((deck) => ({ deck, hash: starterHash(deck) }))
+const STARTERS: Starter[] = decks.map((deck) => {
+  const filing = FILING[deck.title]
+  return {
+    deck,
+    hash: starterHash(deck),
+    section: filing?.section ?? null,
+    chapter: filing?.chapter ?? null,
+    topic: filing?.topic ?? null,
+  }
+})
 // Keyed by the starter's title, which is also the deck's seed key.
 const STARTER_BY_TITLE = new Map(STARTERS.map((starter) => [starter.deck.title, starter]))
 
@@ -45,13 +55,13 @@ export async function seedUser(db: D1Database, owner: string) {
   const t = Date.now()
   const statements: D1PreparedStatement[] = []
 
-  STARTERS.forEach(({ deck, hash }, di) => {
+  STARTERS.forEach(({ deck, hash, section, chapter, topic }, di) => {
     const deckId = id()
     const createdAt = t - (STARTERS.length - di) * 60_000
     statements.push(
       db
         .prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, hash, createdAt, createdAt),
+        .bind(deckId, owner, deck.title, deck.description, section, chapter, topic, hueFor(deck.title), deck.title, hash, createdAt, createdAt),
     )
     deck.cards.forEach(([term, definition], ci) => {
       statements.push(insertCard(db, owner, deckId, term, definition, ci, createdAt + ci))
@@ -156,11 +166,10 @@ async function syncDeck(db: D1Database, owner: string, deck: StarterDeckRow, sta
     statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, card.id))
   }
 
-  const filing = FILING[seed.title]
   statements.push(
     db
       .prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`)
-      .bind(seed.title, hash, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id),
+      .bind(seed.title, hash, starter.section, starter.chapter, starter.topic, owner, deck.id),
   )
 
   // A deck's rows are one transaction: the largest deck is 36 statements today.

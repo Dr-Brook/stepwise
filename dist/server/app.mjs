@@ -890,18 +890,24 @@ function starterHash(deck) {
 function insertCard(db, owner, deckId, term, definition, position, createdAt) {
 	return db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, position, term, createdAt);
 }
-var STARTERS = decks$1.map((deck) => ({
-	deck,
-	hash: starterHash(deck)
-}));
+var STARTERS = decks$1.map((deck) => {
+	const filing = FILING[deck.title];
+	return {
+		deck,
+		hash: starterHash(deck),
+		section: filing?.section ?? null,
+		chapter: filing?.chapter ?? null,
+		topic: filing?.topic ?? null
+	};
+});
 var STARTER_BY_TITLE = new Map(STARTERS.map((starter) => [starter.deck.title, starter]));
 async function seedUser(db, owner) {
 	const t = Date.now();
 	const statements = [];
-	STARTERS.forEach(({ deck, hash }, di) => {
+	STARTERS.forEach(({ deck, hash, section, chapter, topic }, di) => {
 		const deckId = id();
 		const createdAt = t - (STARTERS.length - di) * 6e4;
-		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, hash, createdAt, createdAt));
+		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, section, chapter, topic, hueFor(deck.title), deck.title, hash, createdAt, createdAt));
 		deck.cards.forEach(([term, definition], ci) => {
 			statements.push(insertCard(db, owner, deckId, term, definition, ci, createdAt + ci));
 		});
@@ -972,8 +978,7 @@ async function syncDeck(db, owner, deck, starter) {
 		statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, card.id));
 		statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, card.id));
 	}
-	const filing = FILING[seed.title];
-	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, hash, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id));
+	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, hash, starter.section, starter.chapter, starter.topic, owner, deck.id));
 	await db.batch(statements);
 }
 //#endregion
