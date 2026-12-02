@@ -451,6 +451,11 @@ var decks$1 = [
 			["Never event versus sentinel event", "A never event is identifiable, serious and usually preventable; a sentinel event is a never event that causes death, permanent harm or severe temporary harm"],
 			["Root cause analysis versus failure mode and effects analysis", "Root cause analysis is retrospective, after an event; failure mode and effects analysis is prospective, before a process is implemented"],
 			["Positive and negative predictive value", "PPV = TP/(TP + FP) and NPV = TN/(TN + FN); test efficiency = (TP + TN)/(TP + FN + FP + TN)"]
+		],
+		retired: [
+			"Case-control studies",
+			"Cohort studies",
+			"Sensitivity and specificity versus predictive values"
 		]
 	},
 	{
@@ -872,21 +877,22 @@ function fingerprint(text) {
 	}
 	return (h >>> 0).toString(36);
 }
-var deckHash = (deck) => fingerprint(deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join(""));
-var STARTER_BY_TITLE = new Map(decks$1.map((deck) => [deck.title, deck]));
-var STARTER_HASH = new Map(decks$1.map((deck) => [deck.title, deckHash(deck)]));
-var RETIRED_PROMPTS = /* @__PURE__ */ new Set([
-	"Case-control studies",
-	"Cohort studies",
-	"Sensitivity and specificity versus predictive values"
-]);
+function starterHash(deck) {
+	const filing = FILING[deck.title];
+	return fingerprint(`${deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join("")}\u0002${filing?.section}\u0000${filing?.chapter}\u0000${filing?.topic}`);
+}
+var STARTERS = decks$1.map((deck) => ({
+	deck,
+	hash: starterHash(deck)
+}));
+var STARTER_BY_TITLE = new Map(STARTERS.map((starter) => [starter.deck.title, starter]));
 async function seedUser(db, owner) {
 	const t = Date.now();
 	const statements = [];
-	decks$1.forEach((deck, di) => {
+	STARTERS.forEach(({ deck, hash }, di) => {
 		const deckId = id();
-		const createdAt = t - (decks$1.length - di) * 6e4;
-		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, STARTER_HASH.get(deck.title) ?? "", createdAt, createdAt));
+		const createdAt = t - (STARTERS.length - di) * 6e4;
+		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, hash, createdAt, createdAt));
 		deck.cards.forEach(([term, definition], ci) => {
 			statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, ci, term, createdAt + ci));
 		});
@@ -906,9 +912,10 @@ async function clearUser(db, owner) {
 var syncing = /* @__PURE__ */ new Map();
 /**
 * Brings an account's starter decks up to the content they were shipped with,
-* touching only the decks whose cards actually changed. Decks the learner made,
+* touching only the decks whose content actually changed. Decks the learner made,
 * imported or renamed away from a starter title are left alone, and so is a
-* starter deck they deleted. Progress is kept: matching cards keep their ids.
+* starter deck they deleted. Progress is kept: matching cards keep their ids. A
+* single card deleted out of a starter deck returns with the next content change.
 */
 function syncStarterDecks(db, owner) {
 	const running = syncing.get(owner);
@@ -920,20 +927,22 @@ function syncStarterDecks(db, owner) {
 async function syncDecks(db, owner) {
 	const rows = await db.prepare(`SELECT id, title, seed_key, seed_hash FROM decks WHERE owner_sub = ?`).bind(owner).all();
 	for (const row of rows.results) {
-		const seed = STARTER_BY_TITLE.get(row.seed_key ?? row.title);
-		if (!seed) continue;
-		if (row.seed_key === seed.title && row.seed_hash === STARTER_HASH.get(seed.title)) continue;
-		await syncDeck(db, owner, row.id, seed);
+		const starter = STARTER_BY_TITLE.get(row.seed_key ?? row.title);
+		if (!starter) continue;
+		if (row.seed_hash === starter.hash) continue;
+		await syncDeck(db, owner, row, starter);
 	}
 }
-async function syncDeck(db, owner, deckId, seed) {
+async function syncDeck(db, owner, deck, starter) {
+	const { deck: seed, hash } = starter;
 	const t = Date.now();
-	const existing = (await db.prepare(`SELECT id, term, seed_key FROM cards WHERE owner_sub = ? AND deck_id = ?`).bind(owner, deckId).all()).results;
+	const existing = (await db.prepare(`SELECT id, term, seed_key FROM cards WHERE owner_sub = ? AND deck_id = ?`).bind(owner, deck.id).all()).results;
 	const keyed = new Map(existing.filter((card) => card.seed_key).map((card) => [card.seed_key, card]));
 	const unknown = existing.filter((card) => !card.seed_key);
 	const prompts = new Set(seed.cards.map(([term]) => term));
 	const used = /* @__PURE__ */ new Set();
 	const statements = [];
+	const retired = deck.seed_key ? null : new Set(seed.retired ?? []);
 	seed.cards.forEach(([term, definition], index) => {
 		let row = keyed.get(term);
 		if (!row) {
@@ -943,16 +952,16 @@ async function syncDeck(db, owner, deckId, seed) {
 		if (row) {
 			used.add(row.id);
 			statements.push(db.prepare(`UPDATE cards SET term = ?, definition = ?, position = ?, seed_key = ? WHERE owner_sub = ? AND id = ?`).bind(term, definition, index, term, owner, row.id));
-		} else statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, index, term, t + index));
+		} else statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deck.id, term, definition, index, term, t + index));
 	});
-	for (const row of existing) {
-		if (used.has(row.id)) continue;
-		if (!(row.seed_key ? !prompts.has(row.seed_key) : prompts.has(row.term) || RETIRED_PROMPTS.has(row.term))) continue;
-		statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, row.id));
-		statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, row.id));
+	for (const card of existing) {
+		if (used.has(card.id)) continue;
+		if (!(card.seed_key ? !prompts.has(card.seed_key) : prompts.has(card.term) || retired?.has(card.term) === true)) continue;
+		statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, card.id));
+		statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, card.id));
 	}
 	const filing = FILING[seed.title];
-	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, STARTER_HASH.get(seed.title) ?? "", filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deckId));
+	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, hash, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id));
 	for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
 }
 //#endregion

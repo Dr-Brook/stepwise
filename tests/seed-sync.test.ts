@@ -99,19 +99,73 @@ test('a learner’s own card survives, a leftover duplicate does not', async () 
     OWNER,
     deck.id,
   ])
-  // A prompt the content retired, left behind by an older shipment.
-  sqlite.run(
-    `INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, created_at) VALUES ('retired', ?, ?, 'Cohort studies', 'older wording', 92, 3)`,
-    [OWNER, deck.id],
-  )
   sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
 
   await syncStarterDecks(db, OWNER)
 
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'leftover'`).n).toBe(0)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM card_progress WHERE card_id = 'leftover'`).n).toBe(0)
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'mine'`).n).toBe(1)
+})
+
+test('adopting a pre-gate deck drops prompts the content retired', async () => {
+  const { db, sqlite } = await seededAccount()
+  const deck = one(sqlite, `SELECT id FROM decks WHERE owner_sub = ? AND title = 'Public health sciences'`, OWNER)
+  // Rewind this deck to the shape the old build left behind.
+  sqlite.run(`UPDATE decks SET seed_key = NULL, seed_hash = NULL WHERE id = ?`, [deck.id])
+  sqlite.run(`UPDATE cards SET seed_key = NULL WHERE deck_id = ?`, [deck.id])
+  sqlite.run(
+    `INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, created_at) VALUES ('retired', ?, ?, 'Cohort studies', 'older wording', 90, 1)`,
+    [OWNER, deck.id],
+  )
+  sqlite.run(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, created_at) VALUES ('mine', ?, ?, 'My own card', 'mine', 91, 2)`, [
+    OWNER,
+    deck.id,
+  ])
+
+  await syncStarterDecks(db, OWNER)
+
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'retired'`).n).toBe(0)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'mine'`).n).toBe(1)
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE deck_id = ?`, deck.id).n).toBe(19)
+})
+
+test('a keyed deck keeps the learner’s card that reuses a retired prompt', async () => {
+  const { db, sqlite } = await seededAccount()
+  const deck = one(sqlite, `SELECT id FROM decks WHERE owner_sub = ? AND title = 'Public health sciences'`, OWNER)
+  sqlite.run(
+    `INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, created_at) VALUES ('mine-retired', ?, ?, 'Cohort studies', 'my own wording', 90, 1)`,
+    [OWNER, deck.id],
+  )
+  // Force a content update, so the deck is synced while already keyed.
+  sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
+
+  await syncStarterDecks(db, OWNER)
+
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'mine-retired'`).n).toBe(1)
+})
+
+test('a prompt the content gains is inserted as a new card', async () => {
+  const { db, sqlite } = await seededAccount()
+  const deck = one(sqlite, `SELECT id FROM decks WHERE owner_sub = ? AND title = 'Renal'`, OWNER)
+  const gone = one(sqlite, `SELECT id, term FROM cards WHERE deck_id = ? ORDER BY position DESC LIMIT 1`, deck.id)
+  sqlite.run(`DELETE FROM cards WHERE id = ?`, [gone.id])
+  sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
+
+  await syncStarterDecks(db, OWNER)
+
+  const back = one(sqlite, `SELECT id, seed_key FROM cards WHERE deck_id = ? AND term = ?`, deck.id, gone.term)
+  expect(back.id).not.toBe(gone.id)
+  expect(back.seed_key).toBe(gone.term)
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE deck_id = ?`, deck.id).n).toBe(28)
+})
+
+test('every starter deck seeds exactly one card per prompt', async () => {
+  const { sqlite } = await seededAccount()
+  // Prompt is the card's identity: a deck that repeated one would have two cards
+  // fighting over the same row, so this is the invariant the gate depends on.
+  expect(many(sqlite, `SELECT deck_id, term FROM cards WHERE owner_sub = ? GROUP BY deck_id, term HAVING COUNT(*) > 1`, OWNER)).toEqual([])
+  expect(many(sqlite, `SELECT id FROM cards WHERE owner_sub = ? AND (TRIM(term) = '' OR TRIM(definition) = '')`, OWNER)).toEqual([])
 })
 
 test('a library seeded before the gate adopts its cards without new ids', async () => {
