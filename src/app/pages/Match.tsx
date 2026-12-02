@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { StudyFrame } from '../components/Shell'
-import { Summary, shuffle } from '../components/Summary'
+import { Summary } from '../components/Summary'
+import { shuffle } from '../lib/random'
 import { Spinner } from '../components/ui'
 import { useDeck } from '../lib/api'
 import { cx } from '../lib/cx'
@@ -96,11 +97,11 @@ export function Match() {
           results={results}
           startedAt={startedAt}
           onAgain={restart}
-          extra={<p className="mt-2 text-[22px] font-bold tabular-nums">{(elapsed / 1000).toFixed(1)} seconds</p>}
+          extra={<p className="mt-2 font-serif text-[22px] font-semibold tabular-nums">{(elapsed / 1000).toFixed(1)} seconds</p>}
         />
       ) : (
         <div className="flex flex-1 flex-col">
-          <p className="text-center text-[14px] text-muted">Tap a term, then its definition</p>
+          <p className="text-center text-[12.5px] text-muted">Tap a term, then its definition</p>
           <div className="mt-4 flex flex-1 flex-col justify-center sm:mt-5">
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
               <AnimatePresence>
@@ -118,8 +119,8 @@ export function Match() {
                       animate={isMatched ? { opacity: 0, scale: 0.85 } : isWrong ? { x: [0, -6, 6, -4, 4, 0] } : { opacity: 1, scale: 1, x: 0 }}
                       transition={isWrong ? { duration: 0.35 } : { duration: 0.3 }}
                       className={cx(
-                        'flex min-h-[104px] items-center justify-center rounded-[18px] border-2 bg-surface p-2.5 text-center text-[13.5px] font-medium leading-snug shadow-card transition-colors sm:min-h-[128px] sm:p-3 sm:text-[14px]',
-                        isSelected ? 'border-accent bg-accent-soft' : isWrong ? 'border-danger bg-danger-soft' : 'border-transparent hover:border-line-strong',
+                        'flex min-h-[84px] items-center justify-center rounded-[6px] border bg-surface p-2.5 text-center text-[12.5px] font-medium leading-snug transition-colors sm:min-h-[128px] sm:p-4 sm:text-[13.5px]',
+                        isSelected ? 'border-fg bg-mark/40' : isWrong ? 'border-danger bg-danger-soft' : 'border-line hover:border-fg',
                         tile.side === 'definition' && 'font-normal text-muted',
                         isMatched && 'pointer-events-none',
                       )}

@@ -1,52 +1,50 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/plus-jakarta-sans';
+@import '@fontsource-variable/source-sans-3';
+@import '@fontsource-variable/source-serif-4';
 
 @theme {
-  --font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: 'Source Sans 3 Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', ui-serif, Georgia, 'Times New Roman', serif;
 
-  --color-bg: #f6f6fa;
-  --color-surface: #ffffff;
-  --color-surface-2: #f0f0f6;
-  --color-raised: #e6e6ef;
-  --color-line: #e6e6ee;
-  --color-line-strong: #d4d4e0;
-  --color-fg: #15141f;
-  --color-muted: #676577;
-  --color-faint: #9b99ab;
-  --color-accent: #5b4df0;
-  --color-accent-soft: #ecebfd;
-  --color-accent-deep: #4a3ddb;
-  --color-success: #1f9d6b;
-  --color-success-soft: #e4f6ed;
-  --color-warning: #c7811a;
-  --color-warning-soft: #fdf2e0;
-  --color-danger: #d9483a;
-  --color-danger-soft: #fdebe9;
-  --color-info: #2f77d1;
-  --color-info-soft: #e8f1fd;
+  /* Paper, ink and annotation colours: a printed study manual rather than a
+     dashboard. The one saturated note is the highlighter yellow. */
+  --color-bg: #eef0e8;
+  --color-surface: #fafbf5;
+  --color-surface-2: #e5e8dc;
+  --color-raised: #d4d8c8;
+  --color-line: #d3d7c7;
+  --color-line-strong: #b3baa6;
+  --color-fg: #171c17;
+  --color-muted: #545b4e;
+  --color-faint: #656d5e;
+  --color-accent: #1e3f52;
+  --color-accent-soft: #dde6ea;
+  --color-accent-deep: #142e3d;
+  --color-mark: #e7df7a;
+  --color-success: #276044;
+  --color-success-soft: #e0ebe1;
+  --color-warning: #7d5514;
+  --color-warning-soft: #f0e7cf;
+  --color-danger: #a3372a;
+  --color-danger-soft: #f2e1dd;
+  --color-info: #2c5f86;
+  --color-info-soft: #e0e9f0;
 
-  --radius-control: 14px;
-  --radius-card: 22px;
-  --radius-dialog: 24px;
-  --radius-tile: 12px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-dialog: 12px;
+  --radius-tile: 4px;
 
-  --shadow-card: 0 1px 2px rgb(21 20 31 / 0.04), 0 0 0 1px rgb(21 20 31 / 0.04);
-  --shadow-pop: 0 0 0 1px rgb(21 20 31 / 0.06), 0 12px 40px -12px rgb(21 20 31 / 0.25);
-  --shadow-dialog: 0 0 0 1px rgb(21 20 31 / 0.06), 0 30px 80px -20px rgb(21 20 31 / 0.35);
-  --shadow-float: 0 20px 60px -24px rgb(91 77 240 / 0.35), 0 0 0 1px rgb(21 20 31 / 0.04);
+  --shadow-pop: 0 0 0 1px rgb(23 28 23 / 0.08), 0 14px 34px -18px rgb(23 28 23 / 0.4);
+  --shadow-dialog: 0 0 0 1px rgb(23 28 23 / 0.1), 0 30px 70px -24px rgb(23 28 23 / 0.45);
+  --shadow-float: 0 0 0 1px rgb(23 28 23 / 0.08), 0 18px 40px -30px rgb(23 28 23 / 0.45);
 }
 
 @layer base {
   *,
   *::before,
   *::after {
-    corner-shape: squircle;
     border-color: var(--color-line);
-  }
-  .round,
-  .round::before,
-  .round::after {
-    corner-shape: round;
   }
   html {
     background: var(--color-bg);
@@ -57,10 +55,17 @@
     background: var(--color-bg);
     color: var(--color-fg);
     font-family: var(--font-sans);
-    font-size: 14.5px;
-    letter-spacing: -0.008em;
+    font-size: 15px;
+    letter-spacing: -0.003em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-optical-sizing: auto;
+    letter-spacing: -0.015em;
   }
   button,
   input,
@@ -71,11 +76,12 @@
     color: inherit;
   }
   :focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
-    outline-offset: 1px;
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 65%, transparent);
+    outline-offset: 2px;
   }
   ::selection {
-    background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+    background: var(--color-mark);
+    color: var(--color-fg);
   }
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -85,6 +91,12 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* A highlighter stroke under a word or number. */
+@utility highlight {
+  background-image: linear-gradient(180deg, transparent 56%, var(--color-mark) 56%, var(--color-mark) 93%, transparent 93%);
+  background-repeat: no-repeat;
 }
 
 @utility scrollbar-thin {

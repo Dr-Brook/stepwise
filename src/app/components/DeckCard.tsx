@@ -1,53 +1,46 @@
-import { motion } from 'motion/react'
+import { ArrowRight } from 'lucide-react'
 import { Link } from 'react-router'
 
 import type { Deck } from '../../shared/types'
 import { relativeTime } from '../lib/format'
 
-export function ProgressRing({ value, size = 44, stroke = 4, hue }: { value: number; size?: number; stroke?: number; hue: number }) {
-  const r = (size - stroke) / 2
-  const c = 2 * Math.PI * r
+/** One line in the library ledger. */
+export function DeckRow({ deck }: { deck: Deck }) {
+  const due = deck.dueCount > 0
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 -rotate-90">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-raised)" strokeWidth={stroke} />
-      <motion.circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke={`hsl(${hue} 70% 55%)`}
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={c}
-        initial={{ strokeDashoffset: c }}
-        animate={{ strokeDashoffset: c * (1 - value / 100) }}
-        transition={{ duration: 1, ease: [0.22, 1, 0.36, 1] }}
-      />
-    </svg>
-  )
-}
-
-export function DeckCard({ deck, index = 0 }: { deck: Deck; index?: number }) {
-  return (
-    <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: index * 0.04, ease: [0.22, 1, 0.36, 1] }}>
-      <Link to={`/decks/${deck.id}`} className="group flex h-[168px] flex-col rounded-card bg-surface p-5 shadow-card transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-pop">
-        <div className="flex items-start justify-between gap-4">
-          <span className="grid size-10 place-items-center rounded-[13px] text-[15px] font-bold text-white" style={{ background: `linear-gradient(135deg, hsl(${deck.hue} 70% 60%), hsl(${deck.hue + 30} 70% 48%))` }}>
-            {deck.title[0]?.toUpperCase()}
-          </span>
-          <div className="relative grid place-items-center">
-            <ProgressRing value={deck.mastery} hue={deck.hue} />
-            <span className="absolute text-[11px] font-semibold tabular-nums">{deck.mastery}%</span>
-          </div>
+    <Link
+      to={`/decks/${deck.id}`}
+      className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b border-line py-3 pr-1 transition-colors hover:bg-surface-2/45 sm:grid-cols-[minmax(0,1fr)_74px_104px_132px_18px] sm:gap-4"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="h-9 w-[3px] shrink-0" style={{ background: `hsl(${deck.hue} 30% 42%)` }} aria-hidden />
+        <div className="min-w-0">
+          <p className="truncate font-serif text-[17px] font-semibold leading-snug">{deck.title}</p>
+          <p className="mt-0.5 truncate text-[12.5px] text-muted">
+            {[deck.topic, deck.chapter].filter(Boolean).join(' · ') || `${deck.cardCount} cards`}
+            {[deck.topic, deck.chapter].filter(Boolean).length > 0 && <span className="text-faint"> · {deck.cardCount} cards</span>}
+          </p>
         </div>
-        <h3 className="mt-4 line-clamp-1 text-[16px] font-semibold tracking-tight">{deck.title}</h3>
-        {(deck.topic || deck.chapter) && <p className="mt-0.5 line-clamp-1 text-[12px] text-faint">{deck.topic ?? deck.chapter}</p>}
-        <p className="mt-auto flex items-center gap-3 text-[13px] text-muted">
-          <span>{deck.cardCount} cards</span>
-          {deck.dueCount > 0 && <span className="text-accent">{deck.dueCount} due</span>}
-          {deck.lastStudiedAt && <span>{relativeTime(deck.lastStudiedAt)}</span>}
-        </p>
-      </Link>
-    </motion.div>
+      </div>
+
+      <div className="text-right">
+        {due ? (
+          <span className="bg-mark px-1.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-fg">{deck.dueCount} due</span>
+        ) : (
+          <span className="text-[12px] tabular-nums text-faint">—</span>
+        )}
+      </div>
+
+      <span className="hidden text-[12px] tabular-nums text-muted sm:block">{deck.lastStudiedAt ? relativeTime(deck.lastStudiedAt) : 'Not studied'}</span>
+
+      <div className="hidden items-center gap-2 sm:flex">
+        <span className="h-[3px] flex-1 bg-surface-2">
+          <span className="block h-full bg-accent" style={{ width: `${deck.mastery}%` }} />
+        </span>
+        <span className="w-9 text-right text-[11.5px] tabular-nums text-muted">{deck.mastery}%</span>
+      </div>
+
+      <ArrowRight className="hidden size-4 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-fg sm:block" />
+    </Link>
   )
 }

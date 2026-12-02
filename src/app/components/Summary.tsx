@@ -28,6 +28,11 @@ export function Summary({
   const [error, setError] = useState('')
   const correct = results.filter((r) => r.correct).length
   const accuracy = results.length ? Math.round((correct / results.length) * 100) : 0
+  // Freeze the clock when the round ends; a live Date.now() would keep counting
+  // while the result screen stays open.
+  const [elapsedMs] = useState(() => Math.max(1000, Date.now() - startedAt))
+  const elapsedSeconds = Math.round(elapsedMs / 1000)
+  const duration = elapsedSeconds < 60 ? `${elapsedSeconds} ${elapsedSeconds === 1 ? 'second' : 'seconds'}` : `${Math.round(elapsedSeconds / 60)} ${Math.round(elapsedSeconds / 60) === 1 ? 'minute' : 'minutes'}`
 
   useEffect(() => {
     let cancelled = false
@@ -49,29 +54,28 @@ export function Summary({
 
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="mx-auto flex w-full max-w-[520px] flex-1 flex-col items-center justify-center text-center">
-      <div className="relative grid size-40 place-items-center">
-        <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
-          <circle cx="50" cy="50" r="44" fill="none" stroke="var(--color-raised)" strokeWidth="8" />
-          <motion.circle
-            cx="50"
-            cy="50"
-            r="44"
-            fill="none"
-            stroke={accuracy >= 80 ? 'var(--color-success)' : accuracy >= 50 ? 'var(--color-warning)' : 'var(--color-danger)'}
-            strokeWidth="8"
-            strokeLinecap="round"
-            strokeDasharray={2 * Math.PI * 44}
-            initial={{ strokeDashoffset: 2 * Math.PI * 44 }}
-            animate={{ strokeDashoffset: 2 * Math.PI * 44 * (1 - accuracy / 100) }}
-            transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+      <div className="w-full max-w-[420px] border border-line bg-surface px-7 py-6 text-left">
+        <div className="flex items-baseline justify-between border-b border-line pb-2">
+          <p className="text-[11.5px] font-semibold text-muted">Round result</p>
+          <p className="text-[11.5px] text-faint">
+            {correct} of {results.length} correct
+          </p>
+        </div>
+        <p className="mt-3 font-serif text-[64px] font-semibold leading-none tabular-nums">
+          {accuracy}
+          <span className="text-[22px] font-medium text-muted">%</span>
+        </p>
+        <div className="mt-4 h-[4px] bg-surface-2">
+          <motion.div
+            className={accuracy >= 80 ? 'h-full bg-success' : accuracy >= 50 ? 'h-full bg-warning' : 'h-full bg-danger'}
+            initial={{ width: 0 }}
+            animate={{ width: `${accuracy}%` }}
+            transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
           />
-        </svg>
-        <span className="text-[36px] font-bold tabular-nums tracking-tight">{accuracy}%</span>
+        </div>
       </div>
-      <h1 className="mt-6 text-[28px] font-bold tracking-[-0.02em]">{headline}</h1>
-      <p className="mt-2 text-[15px] text-muted">
-        {correct} of {results.length} correct in {Math.max(1, Math.round((Date.now() - startedAt) / 60_000))} {Math.round((Date.now() - startedAt) / 60_000) <= 1 ? 'minute' : 'minutes'}
-      </p>
+      <h1 className="mt-6 font-serif text-[30px] font-semibold leading-tight">{headline}</h1>
+      <p className="mt-1.5 text-[14px] text-muted">Finished in {duration}</p>
       {extra}
       <p className="mt-3 h-5 text-[13px] text-faint">{error ? <span className="text-danger">{error}</span> : saved ? 'Progress saved' : 'Saving progress'}</p>
       <div className="mt-6 grid w-full grid-cols-2 gap-2">
@@ -84,11 +88,3 @@ export function Summary({
   )
 }
 
-export function shuffle<T>(items: T[]): T[] {
-  const copy = [...items]
-  for (let i = copy.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[copy[i], copy[j]] = [copy[j], copy[i]]
-  }
-  return copy
-}

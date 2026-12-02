@@ -2,7 +2,7 @@ import { ArrowUp, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import type { TutorMessage, TutorReply } from '../../shared/types'
-import { Button, Card, Spinner } from '../components/ui'
+import { Button, Card, PageHeader, Spinner } from '../components/ui'
 import { ApiError, useMe, sendTutorMessage } from '../lib/api'
 import { cx } from '../lib/cx'
 
@@ -51,18 +51,17 @@ export function Tutor() {
   if (me && !me.capabilities.tutor) {
     return (
       <div>
-        <h1 className="text-[26px] font-bold tracking-[-0.02em]">Tutor</h1>
-        <p className="mt-1 text-[14.5px] text-muted">A study coach that answers from your own cards and the guide.</p>
+        <PageHeader title="Tutor" subtitle="A study coach that answers from your own cards and the guide." />
         <Card className="mt-6 p-5">
-          <p className="text-[14.5px] font-semibold">The tutor needs an API key</p>
-          <p className="mt-1.5 text-[14px] text-muted">
-            Add these to the application environment — cPanel → Setup Node.js App → Environment variables, or a <code className="rounded bg-surface-2 px-1 py-0.5 text-[12.5px]">.env</code> file in the
+          <p className="font-serif text-[19px] font-semibold">The tutor needs an API key</p>
+          <p className="mt-1.5 text-[14px] leading-relaxed text-muted">
+            Add these to the application environment — cPanel → Setup Node.js App → Environment variables, or a <code className="rounded-[2px] border border-line bg-surface-2 px-1 py-0.5 text-[12.5px]">.env</code> file in the
             application root — then restart the app.
           </p>
-          <pre className="mt-3 overflow-x-auto rounded-tile bg-surface-2 p-3 text-[12.5px] leading-relaxed text-fg">
+          <pre className="mt-3 overflow-x-auto whitespace-pre-wrap break-words border border-line bg-surface-2 p-3 text-[12.5px] leading-relaxed text-fg">
             {'TUTOR_API_KEY=<your provider key>\nTUTOR_MODEL=<chat model id>\nTUTOR_BASE_URL=https://api.fireworks.ai/inference/v1'}
           </pre>
-          <p className="mt-3 text-[13px] text-faint">Any OpenAI-compatible provider works: change TUTOR_BASE_URL and TUTOR_MODEL. The key stays on the server; the browser never receives it.</p>
+          <p className="mt-3 text-[12.5px] leading-relaxed text-faint">Any OpenAI-compatible provider works: change TUTOR_BASE_URL and TUTOR_MODEL. The key stays on the server; the browser never receives it.</p>
         </Card>
       </div>
     )
@@ -70,43 +69,43 @@ export function Tutor() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-bold tracking-[-0.02em]">Tutor</h1>
-          <p className="mt-1 text-[14.5px] text-muted">Answers from your cards and the guide — and quizzes you back.</p>
-        </div>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              setMessages([])
-              setFailure(null)
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-control px-3 text-[13.5px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg"
-          >
-            <Trash2 className="size-4" /> New conversation
-          </button>
-        )}
-      </div>
+      <PageHeader
+        title="Tutor"
+        subtitle="Answers from your cards and the guide — and quizzes you back."
+        actions={
+          messages.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMessages([])
+                setFailure(null)
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-control px-3 text-[13px] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            >
+              <Trash2 className="size-4" /> New conversation
+            </button>
+          )
+        }
+      />
 
       <Card className="mt-6 flex min-h-[520px] flex-col overflow-hidden p-0">
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           {messages.length === 0 && !pending && (
             <div className="grid place-items-center px-2 py-8 text-center sm:py-14">
-              <span className="grid size-12 place-items-center rounded-card bg-surface-2 text-accent">
-                <Sparkles className="size-5" />
+              <span className="grid size-11 place-items-center rounded-tile border border-line bg-surface text-accent">
+                <Sparkles className="size-[18px]" />
               </span>
-              <p className="mt-4 text-[16px] font-semibold">What are we working on?</p>
-              <p className="mt-1 max-w-[420px] text-[14px] text-muted">
+              <p className="mt-4 font-serif text-[22px] font-semibold">What are we working on?</p>
+              <p className="mt-1 max-w-[420px] text-[13.5px] leading-relaxed text-muted">
                 Ask about a card you keep missing, a mechanism that will not stick, or what to study next. The tutor sees your decks, your due cards and the app&apos;s guide.
               </p>
-              <div className="mt-5 grid w-full max-w-[520px] gap-2">
+              <div className="mt-5 grid w-full max-w-[520px]">
                 {SUGGESTIONS.map((suggestion) => (
                   <button
                     key={suggestion}
                     type="button"
                     onClick={() => void send(suggestion)}
-                    className="rounded-control border border-line bg-surface px-3.5 py-2.5 text-left text-[13.5px] text-muted transition-colors hover:border-line-strong hover:text-fg"
+                    className="border-b border-line px-1 py-2.5 text-left text-[13px] text-muted transition-colors first:border-t hover:bg-surface-2/50 hover:text-fg"
                   >
                     {suggestion}
                   </button>
@@ -119,8 +118,8 @@ export function Tutor() {
             <div key={index} className={cx('flex', message.role === 'user' ? 'justify-end' : 'justify-start')}>
               <div
                 className={cx(
-                  'max-w-[86%] whitespace-pre-wrap rounded-card px-3.5 py-2.5 text-[14px] leading-relaxed',
-                  message.role === 'user' ? 'bg-accent text-white' : 'bg-surface-2 text-fg',
+                  'max-w-[86%] whitespace-pre-wrap px-3.5 py-2.5 text-[13.5px] leading-relaxed',
+                  message.role === 'user' ? 'border border-mark bg-mark/70 text-fg' : 'border-l-2 border-accent bg-surface-2/50 text-fg',
                 )}
               >
                 {message.content}
@@ -163,7 +162,7 @@ export function Tutor() {
               }}
               rows={2}
               placeholder="Ask about a card, a mechanism, or what to study next…"
-              className="max-h-40 min-h-[44px] flex-1 resize-none rounded-control border border-line-strong bg-surface px-3 py-2.5 text-[14px] text-fg placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/15"
+              className="max-h-40 min-h-[44px] flex-1 resize-none rounded-[4px] border border-line-strong bg-surface px-3 py-2.5 text-[13.5px] text-fg placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15"
             />
             <Button type="submit" variant="primary" size="icon" disabled={!draft.trim() || pending} aria-label="Send">
               <ArrowUp />

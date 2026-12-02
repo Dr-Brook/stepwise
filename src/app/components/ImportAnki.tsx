@@ -110,7 +110,7 @@ export function ImportAnkiDialog({ open, onClose }: { open: boolean; onClose: ()
           label="Anki export"
           hint={'Export pictures too: in Anki, Browse → select notes → File → Export → Anki Deck Package (.apkg), tick "Include media" and "Support older Anki versions". A .txt export (Notes in Plain Text) works too, but it carries picture file names only, so cards whose picture is the question cannot come from it. Text files are read straight from disk in batches, so size is not a limit.'}
         >
-          <label className="flex cursor-pointer items-center gap-2 rounded-[14px] border-2 border-dashed border-line-strong px-4 py-3 text-[13.5px] text-muted transition-colors hover:border-accent hover:text-accent">
+          <label className="flex cursor-pointer items-center gap-2 rounded-[4px] border border-dashed border-line-strong bg-surface px-4 py-3 text-[13.5px] text-muted transition-colors hover:border-fg hover:text-fg">
             <FileUp className="size-4 shrink-0" />
             <span className="truncate">{file ? `${file.name} · ${formatBytes(file.size)}` : 'Choose .txt or .apkg export'}</span>
             <input
@@ -135,7 +135,7 @@ export function ImportAnkiDialog({ open, onClose }: { open: boolean; onClose: ()
         )}
 
         {parsed && (
-          <div className="rounded-[16px] bg-surface-2 p-3.5 text-[13px]">
+          <div className="rounded-[4px] border border-line bg-surface-2 p-3.5 text-[13px]">
             <p className="font-semibold">
               {parsed.decks.length} {parsed.decks.length === 1 ? 'deck' : 'decks'}, {pastedCards.toLocaleString()} cards
               {parsed.skipped > 0 ? ` · ${parsed.skipped.toLocaleString()} rows skipped` : ''}
@@ -152,7 +152,7 @@ export function ImportAnkiDialog({ open, onClose }: { open: boolean; onClose: ()
         )}
 
         {progress && phase && (
-          <div className="rounded-[16px] bg-surface-2 p-3.5 text-[13px]">
+          <div className="rounded-[4px] border border-line bg-surface-2 p-3.5 text-[13px]">
             <p className="font-semibold">
               {phase === 'check' ? 'Checking…' : 'Importing…'} {progress.cards.toLocaleString()} cards in {progress.decks}{' '}
               {progress.decks === 1 ? 'deck' : 'decks'}
@@ -165,7 +165,7 @@ export function ImportAnkiDialog({ open, onClose }: { open: boolean; onClose: ()
         )}
 
         {report && (
-          <div className="rounded-[16px] bg-surface-2 p-3.5 text-[13px]">
+          <div className="rounded-[4px] border border-line bg-surface-2 p-3.5 text-[13px]">
             <p className="font-semibold">
               {report.dryRun ? 'Would import ' : report.stopped ? 'Stopped after ' : 'Imported '}
               {report.cards.toLocaleString()} cards across {report.decks.toLocaleString()} {report.decks === 1 ? 'deck' : 'decks'}

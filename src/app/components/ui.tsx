@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, Loader2, X } from 'lucide-react'
+import { Loader2, X } from 'lucide-react'
 import {
   createContext,
   useCallback,
@@ -19,21 +19,26 @@ import { initials } from '../lib/format'
 // beside each other line up: md = 36px, sm = 32px.
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger'
-type ButtonSize = 'md' | 'sm' | 'icon' | 'icon-sm'
+type ButtonSize = 'md' | 'sm' | 'lg' | 'icon' | 'icon-sm'
 
 const buttonBase =
-  'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control font-medium transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0'
+  'inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-control font-semibold transition-[background-color,border-color,color,transform] duration-150 active:translate-y-px disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0'
 const buttonVariants: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.15)] hover:bg-accent-deep',
-  secondary: 'border border-line-strong bg-surface text-fg shadow-[0_1px_1px_rgb(20_20_24/0.04)] hover:bg-surface-2',
-  ghost: 'text-muted hover:bg-surface-2 hover:text-fg',
-  danger: 'bg-danger text-white hover:bg-[#bf3b26]',
+  primary: 'border border-accent bg-accent text-surface hover:border-accent-deep hover:bg-accent-deep',
+  secondary: 'border border-line-strong bg-surface text-fg hover:border-fg hover:bg-surface-2',
+  ghost: 'border border-transparent text-muted hover:bg-surface-2 hover:text-fg',
+  danger: 'border border-danger bg-danger text-white hover:border-[#83291f] hover:bg-[#83291f]',
 }
 const buttonSizes: Record<ButtonSize, string> = {
   md: 'h-9 px-3.5 text-[13.5px]',
   sm: 'h-8 px-3 text-[13px] rounded-tile',
+  lg: 'h-11 px-5 text-[14px]',
   icon: 'size-9',
   'icon-sm': 'size-8 rounded-tile',
+}
+
+export function buttonClass({ variant = 'secondary', size = 'md', className }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
+  return cx(buttonBase, buttonVariants[variant], buttonSizes[size], className)
 }
 
 export function Button({
@@ -45,14 +50,14 @@ export function Button({
   ...rest
 }: ComponentPropsWithoutRef<'button'> & { variant?: ButtonVariant; size?: ButtonSize; loading?: boolean }) {
   return (
-    <button type="button" className={cx(buttonBase, buttonVariants[variant], buttonSizes[size], className)} disabled={loading || rest.disabled} {...rest}>
+    <button type="button" className={buttonClass({ variant, size, className })} disabled={loading || rest.disabled} {...rest}>
       {loading ? <Loader2 className="animate-spin" /> : children}
     </button>
   )
 }
 
 export const inputClass =
-  'h-9 w-full min-w-0 rounded-control border border-line-strong bg-surface px-3 text-[13.5px] text-fg placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-accent/15 disabled:opacity-60'
+  'h-9 w-full min-w-0 rounded-control border border-line-strong bg-surface px-3 text-[14px] text-fg placeholder:text-faint transition-[border-color,box-shadow] focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/15 disabled:opacity-60'
 
 export function Input({ className, ...rest }: ComponentPropsWithoutRef<'input'>) {
   return <input className={cx(inputClass, className)} {...rest} />
@@ -60,32 +65,6 @@ export function Input({ className, ...rest }: ComponentPropsWithoutRef<'input'>)
 
 export function Textarea({ className, ...rest }: ComponentPropsWithoutRef<'textarea'>) {
   return <textarea className={cx(inputClass, 'h-auto min-h-[88px] resize-y py-2 leading-relaxed', className)} {...rest} />
-}
-
-export function Select({ className, children, ...rest }: ComponentPropsWithoutRef<'select'>) {
-  return (
-    <span className={cx('relative block', className)}>
-      <select className={cx(inputClass, 'appearance-none pr-9')} {...rest}>
-        {children}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
-    </span>
-  )
-}
-
-export function Checkbox({ className, ...rest }: ComponentPropsWithoutRef<'input'>) {
-  return (
-    <span className={cx('relative inline-grid size-4.5 shrink-0 place-items-center', className)}>
-      <input
-        type="checkbox"
-        className="peer absolute inset-0 size-full cursor-pointer appearance-none rounded-[6px] border border-line-strong bg-surface transition-colors checked:border-fg checked:bg-fg disabled:cursor-default"
-        {...rest}
-      />
-      <svg viewBox="0 0 16 16" className="pointer-events-none relative size-3 opacity-0 transition-opacity peer-checked:opacity-100" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-        <path d="M3.5 8.5l2.8 2.8L12.5 5" />
-      </svg>
-    </span>
-  )
 }
 
 export function Field({ label, children, hint, className }: { label: string; children: ReactNode; hint?: string; className?: string }) {
@@ -112,8 +91,8 @@ const toneClasses: Record<Tone, string> = {
 }
 export function Badge({ tone = 'neutral', className, children, dot }: { tone?: Tone; className?: string; children: ReactNode; dot?: boolean }) {
   return (
-    <span className={cx('inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[12px] font-medium', toneClasses[tone], className)}>
-      {dot && <span className="round size-1.5 bg-current" />}
+    <span className={cx('inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-[3px] px-1.5 text-[11.5px] font-semibold', toneClasses[tone], className)}>
+      {dot && <span className="size-1.5 rounded-full bg-current" />}
       {children}
     </span>
   )
@@ -136,34 +115,15 @@ export function Avatar({
   useEffect(() => setBroken(false), [src])
   const style = { width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.36)) }
   if (src && !broken) {
-    return <img src={src} alt="" onError={() => setBroken(true)} className={cx('round shrink-0 rounded-full object-cover', className)} style={style} />
+    return <img src={src} alt="" onError={() => setBroken(true)} className={cx('shrink-0 rounded-full object-cover', className)} style={style} />
   }
   return (
     <span
-      className={cx('round grid shrink-0 place-items-center rounded-full font-semibold text-white', className)}
-      style={{ ...style, background: `linear-gradient(135deg, hsl(${hue} 60% 62%), hsl(${hue + 35} 60% 48%))` }}
+      className={cx('grid shrink-0 place-items-center rounded-full font-semibold text-white', className)}
+      style={{ ...style, background: `hsl(${hue} 26% 32%)` }}
       aria-hidden
     >
       {initials(name)}
-    </span>
-  )
-}
-
-export function CompanyMark({ name, hue, size = 32, className }: { name: string; hue: number; size?: number; className?: string }) {
-  return (
-    <span
-      className={cx('grid shrink-0 place-items-center rounded-tile font-semibold', className)}
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.max(10, Math.round(size * 0.4)),
-        background: `hsl(${hue} 55% 94%)`,
-        color: `hsl(${hue} 50% 38%)`,
-        borderRadius: Math.round(size * 0.32),
-      }}
-      aria-hidden
-    >
-      {name.trim()[0]?.toUpperCase() ?? '?'}
     </span>
   )
 }
@@ -178,9 +138,9 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function EmptyState({ icon, title, description, action }: { icon?: ReactNode; title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
-      {icon && <div className="mb-4 grid size-12 place-items-center rounded-card bg-surface-2 text-muted [&_svg]:size-5">{icon}</div>}
-      <p className="text-[15px] font-medium">{title}</p>
+    <div className="flex flex-col items-center justify-center border border-dashed border-line-strong px-6 py-16 text-center">
+      {icon && <div className="mb-4 grid size-11 place-items-center rounded-tile border border-line bg-surface text-muted [&_svg]:size-[18px]">{icon}</div>}
+      <p className="font-serif text-[19px] font-semibold">{title}</p>
       {description && <p className="mt-1 max-w-sm text-[13.5px] text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
@@ -189,14 +149,14 @@ export function EmptyState({ icon, title, description, action }: { icon?: ReactN
 
 export function Card({ className, children, ...rest }: ComponentPropsWithoutRef<'section'>) {
   return (
-    <section className={cx('rounded-card bg-surface shadow-card', className)} {...rest}>
+    <section className={cx('rounded-card border border-line bg-surface', className)} {...rest}>
       {children}
     </section>
   )
 }
 
-// Dialog and Drawer share the overlay: Escape or backdrop closes, scroll is
-// locked while open, focus moves to the first field.
+// Dialog: Escape or backdrop closes, scroll is locked while open, focus moves
+// to the first field.
 
 function useOverlay(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDivElement>(null)
@@ -204,6 +164,8 @@ function useOverlay(open: boolean, onClose: () => void) {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', onKey)
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     const previous = document.activeElement as HTMLElement | null
     const timer = window.setTimeout(() => {
       const first = ref.current?.querySelector<HTMLElement>('input, textarea, select, button:not([data-close])')
@@ -212,6 +174,7 @@ function useOverlay(open: boolean, onClose: () => void) {
     return () => {
       document.removeEventListener('keydown', onKey)
       window.clearTimeout(timer)
+      document.body.style.overflow = previousOverflow
       previous?.focus?.()
     }
   }, [open, onClose])
@@ -253,16 +216,16 @@ export function Dialog({
             role="dialog"
             aria-modal
             aria-label={title}
-            className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-dialog bg-surface shadow-dialog"
+            className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-dialog border border-line bg-surface shadow-dialog"
             style={{ maxWidth: width }}
             initial={{ opacity: 0, y: 16, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
-            <header className="flex items-start justify-between gap-4 px-6 pt-5">
+            <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
               <div>
-                <h2 className="text-[16px] font-semibold">{title}</h2>
-                {description && <p className="mt-1 text-[13px] text-muted">{description}</p>}
+                <h2 className="font-serif text-[22px] font-semibold leading-tight">{title}</h2>
+                {description && <p className="mt-1 text-[13px] leading-relaxed text-muted">{description}</p>}
               </div>
               <Button data-close variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose} className="-mr-2 -mt-1">
                 <X />
@@ -273,60 +236,6 @@ export function Dialog({
           </motion.div>
         </motion.div>
     )
-  )
-}
-
-export function Drawer({
-  open,
-  onClose,
-  title,
-  children,
-  header,
-  width = 520,
-}: {
-  open: boolean
-  onClose: () => void
-  title: string
-  children: ReactNode
-  header?: ReactNode
-  width?: number
-}) {
-  const ref = useOverlay(open, onClose)
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          key="overlay"
-          className="fixed inset-0 z-50 bg-fg/20"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-        >
-          <motion.aside
-            ref={ref}
-            role="dialog"
-            aria-modal
-            aria-label={title}
-            className="absolute inset-y-2 right-2 flex w-[calc(100%-16px)] flex-col overflow-hidden rounded-dialog bg-surface shadow-dialog"
-            style={{ maxWidth: width }}
-            initial={{ x: 40, opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: 40, opacity: 0 }}
-            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3">
-              <div className="min-w-0 flex-1">{header ?? <h2 className="truncate text-[15px] font-semibold">{title}</h2>}</div>
-              <Button data-close variant="ghost" size="icon-sm" aria-label="Close" onClick={onClose}>
-                <X />
-              </Button>
-            </header>
-            <div className="scrollbar-thin flex-1 overflow-y-auto">{children}</div>
-          </motion.aside>
-        </motion.div>
-      )}
-    </AnimatePresence>
   )
 }
 
@@ -403,7 +312,7 @@ export function Menu({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ duration: 0.14 }}
-            className={cx('absolute top-full z-40 mt-1 min-w-[180px] rounded-[14px] bg-surface p-1 shadow-pop', align === 'end' ? 'right-0' : 'left-0')}
+            className={cx('absolute top-full z-40 mt-1 min-w-[180px] rounded-[8px] border border-line bg-surface p-1 shadow-pop', align === 'end' ? 'right-0' : 'left-0')}
           >
             {items.map((item) => (
               <li key={item.label}>
@@ -416,7 +325,7 @@ export function Menu({
                     item.onSelect()
                   }}
                   className={cx(
-                    'flex h-9 w-full items-center gap-2 rounded-tile px-2.5 text-left text-[13.5px] transition-colors [&_svg]:size-4',
+                    'flex h-9 w-full items-center gap-2 rounded-[4px] px-2.5 text-left text-[13.5px] transition-colors [&_svg]:size-4',
                     item.danger ? 'text-danger hover:bg-danger-soft' : 'text-fg hover:bg-surface-2',
                   )}
                 >
@@ -457,7 +366,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               exit={{ opacity: 0, y: 8, scale: 0.96 }}
               className={cx(
                 'pointer-events-auto rounded-control px-4 py-2.5 text-[13.5px] font-medium shadow-pop',
-                t.tone === 'danger' ? 'bg-danger text-white' : 'bg-fg text-white',
+                t.tone === 'danger' ? 'bg-danger text-white' : 'border border-fg bg-fg text-surface',
               )}
             >
               {t.message}
@@ -471,10 +380,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
       <div>
-        <h1 className="text-[22px] font-semibold tracking-[-0.02em]">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-[13.5px] text-muted">{subtitle}</p>}
+        <h1 className="font-serif text-[34px] font-semibold leading-[1.08] sm:text-[40px]">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-xl text-[14px] leading-relaxed text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>

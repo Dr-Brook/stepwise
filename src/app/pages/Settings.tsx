@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-import { Avatar, Badge, Button, ConfirmDialog, useToast } from '../components/ui'
+import { Avatar, Badge, Button, ConfirmDialog, PageHeader, useToast } from '../components/ui'
 import { ApiError, api, useApiMutation, useMe } from '../lib/api'
 import type { BackupRestoreResult, LibraryBackup } from '../../shared/types'
 
@@ -63,14 +63,14 @@ export function Settings() {
 
   return (
     <div className="mx-auto max-w-[640px]">
-      <h1 className="text-[26px] font-bold tracking-[-0.02em]">Settings</h1>
+      <PageHeader title="Settings" subtitle="Account, storage and library tools." />
 
-      <section className="mt-8">
-        <h2 className="text-[14px] font-semibold">Account</h2>
-        <div className="mt-3 flex items-center gap-4 rounded-card bg-surface p-4 shadow-card">
+      <section className="mt-7">
+        <h2 className="font-serif text-[19px] font-semibold">Account</h2>
+        <div className="mt-3 flex items-center gap-4 border border-line bg-surface p-4">
           <Avatar name={me.user.name ?? me.user.email ?? 'You'} hue={250} src={me.user.picture} size={48} />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-medium">{me.user.name ?? 'Signed in'}</p>
+            <p className="truncate font-serif text-[17px] font-semibold">{me.user.name ?? 'Signed in'}</p>
             {me.user.email && <p className="truncate text-[13px] text-muted">{me.user.email}</p>}
           </div>
           {me.capabilities.auth === 'freebuff' ? (
@@ -89,9 +89,9 @@ export function Settings() {
         {me.capabilities.auth === 'development' && <p className="mt-2 text-[12.5px] text-faint">Sign in with Freebuff is not configured yet. Run the app with FREEBUFF_CLIENT_ID set to use real accounts.</p>}
       </section>
 
-      <section className="mt-8">
-        <h2 className="text-[14px] font-semibold">Connections</h2>
-        <ul className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
+      <section className="mt-8 border-t border-line pt-5">
+        <h2 className="font-serif text-[19px] font-semibold">Connections</h2>
+        <ul className="mt-3 divide-y divide-line border border-line bg-surface">
           {[
             ['Database', me.capabilities.database, me.capabilities.auth === 'session' ? 'MySQL connection' : 'D1 via the DB binding'],
             ['Card images', me.capabilities.files, me.capabilities.auth === 'session' ? 'A storage directory on the server' : 'R2 via the FILES binding'],
@@ -110,9 +110,9 @@ export function Settings() {
         </ul>
       </section>
 
-      <section className="mt-8">
-        <h2 className="text-[14px] font-semibold">Data</h2>
-        <div className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
+      <section className="mt-8 border-t border-line pt-5">
+        <h2 className="font-serif text-[19px] font-semibold">Data</h2>
+        <div className="mt-3 divide-y divide-line border border-line bg-surface">
           <div className="flex items-center gap-3 p-4">
             <span className="min-w-0 flex-1">
               <span className="block text-[13.5px] font-medium">Restore starter decks</span>
@@ -132,9 +132,9 @@ export function Settings() {
         </div>
       </section>
 
-      <section className="mt-8">
-        <h2 className="text-[14px] font-semibold">Backup</h2>
-        <div className="mt-3 divide-y divide-line rounded-card bg-surface shadow-card">
+      <section className="mt-8 border-t border-line pt-5">
+        <h2 className="font-serif text-[19px] font-semibold">Backup</h2>
+        <div className="mt-3 divide-y divide-line border border-line bg-surface">
           <div className="flex items-center gap-3 p-4">
             <span className="min-w-0 flex-1">
               <span className="block text-[13.5px] font-medium">Download a backup</span>

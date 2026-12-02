@@ -1,13 +1,12 @@
-import { ArrowLeft, Brain, Check, Image as ImageIcon, Layers, MoreHorizontal, Pencil, Plus, Shuffle, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Brain, Check, Image as ImageIcon, Layers, MoreHorizontal, Pencil, Plus, Shuffle, Trash2, X } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
-import { ProgressRing } from '../components/DeckCard'
 import { Button, ConfirmDialog, Dialog, Field, Input, Menu, Spinner, Textarea, useFieldId, useToast } from '../components/ui'
 import { api, uploadCardImage, useApiMutation, useDeck, useMe } from '../lib/api'
 import { cx } from '../lib/cx'
 import { relativeTime } from '../lib/format'
-import { parseCards } from './Library'
+import { parseCards } from '../lib/cards'
 import type { Card } from '../../shared/types'
 
 const modes = [
@@ -46,49 +45,53 @@ export function Deck() {
 
   return (
     <div>
-      <Link to="/" className="inline-flex h-8 items-center gap-1.5 text-[13.5px] text-muted hover:text-fg">
+      <Link to="/" className="inline-flex h-8 items-center gap-1.5 text-[12.5px] font-semibold text-muted hover:text-fg">
         <ArrowLeft className="size-4" />
         Library
       </Link>
 
-      <header className="mt-4 flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-4">
-          <div className="relative grid place-items-center">
-            <ProgressRing value={deck.mastery} size={64} stroke={5} hue={deck.hue} />
-            <span className="absolute text-[13px] font-bold tabular-nums">{deck.mastery}%</span>
-          </div>
-          <div>
-            <h1 className="text-[28px] font-bold tracking-[-0.02em]">{deck.title}</h1>
-            {deck.description && <p className="mt-1 max-w-xl text-[14.5px] text-muted">{deck.description}</p>}
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-faint">
+      <header className="mt-3 border-b border-line pb-6">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div className="min-w-0">
+            <p className="text-[11.5px] font-medium text-muted">{[deck.section, deck.chapter].filter(Boolean).join(' / ') || 'Your deck'}</p>
+            <h1 className="mt-1 font-serif text-[34px] font-semibold leading-[1.08] sm:text-[40px]">{deck.title}</h1>
+            {deck.description && <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">{deck.description}</p>}
+            <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
               <span>{deck.cardCount} cards</span>
               <span>{deck.mastered} mastered</span>
               {weak > 0 && <span className="text-warning">{weak} still learning</span>}
               {deck.lastStudiedAt && <span>Studied {relativeTime(deck.lastStudiedAt)}</span>}
             </p>
           </div>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => setAdding(true)}>
+              <Plus />
+              Add cards
+            </Button>
+            <Menu
+              trigger={
+                <Button size="icon" aria-label="More">
+                  <MoreHorizontal />
+                </Button>
+              }
+              items={[
+                { label: 'Edit deck', icon: <Pencil />, onSelect: () => setEditing(true) },
+                { label: 'Delete deck', icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
+              ]}
+            />
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={() => setAdding(true)}>
-            <Plus />
-            Add cards
-          </Button>
-          <Menu
-            trigger={
-              <Button size="icon" aria-label="More">
-                <MoreHorizontal />
-              </Button>
-            }
-            items={[
-              { label: 'Edit deck', icon: <Pencil />, onSelect: () => setEditing(true) },
-              { label: 'Delete deck', icon: <Trash2 />, danger: true, onSelect: () => setDeleting(true) },
-            ]}
-          />
+        <div className="mt-5 flex items-center gap-3">
+          <span className="text-[11.5px] font-semibold text-muted">Mastery</span>
+          <span className="h-[4px] flex-1 bg-surface-2" role="progressbar" aria-label="Deck mastery" aria-valuenow={deck.mastery} aria-valuemin={0} aria-valuemax={100}>
+            <span className="block h-full bg-accent" style={{ width: `${deck.mastery}%` }} />
+          </span>
+          <span className="text-[12px] font-semibold tabular-nums">{deck.mastery}%</span>
         </div>
       </header>
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-3">
-        {modes.map(({ key, label, detail, icon: Icon }) => {
+      <div className="mt-6 grid border border-line sm:grid-cols-3 sm:divide-x sm:divide-line">
+        {modes.map(({ key, label, detail, icon: Icon }, i) => {
           const disabled = cards.length < (key === 'match' ? 3 : key === 'learn' ? 4 : 1)
           return (
             <button
@@ -96,71 +99,75 @@ export function Deck() {
               type="button"
               disabled={disabled}
               onClick={() => navigate(`/decks/${deck.id}/${key}`)}
-              className="group flex h-[108px] flex-col justify-between rounded-card bg-surface p-4 text-left shadow-card transition-[box-shadow,transform] hover:-translate-y-0.5 hover:shadow-pop disabled:pointer-events-none disabled:opacity-50"
+              className={cx(
+                'group flex items-start justify-between gap-4 bg-surface p-5 text-left transition-colors hover:bg-surface-2/50 disabled:pointer-events-none disabled:opacity-50',
+                i > 0 && 'border-t border-line sm:border-t-0',
+              )}
             >
-              <span className="grid size-9 place-items-center rounded-[12px] bg-accent-soft text-accent">
-                <Icon className="size-4" />
-              </span>
               <span>
-                <span className="block text-[15px] font-semibold">{label}</span>
-                <span className="block text-[12.5px] text-muted">{disabled ? `Needs at least ${key === 'match' ? 3 : 4} cards` : detail}</span>
+                <Icon className="size-[18px] text-accent" />
+                <span className="mt-3 block font-serif text-[19px] font-semibold leading-tight">{label}</span>
+                <span className="mt-1 block text-[12.5px] leading-snug text-muted">{disabled ? `Needs at least ${key === 'match' ? 3 : 4} cards` : detail}</span>
               </span>
+              <ArrowRight className="mt-1 size-4 shrink-0 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-fg" />
             </button>
           )
         })}
       </div>
 
-      <div className="mt-10 flex items-center justify-between">
-        <h2 className="text-[14px] font-semibold text-muted">Cards</h2>
+      <div className="mt-8 flex items-end justify-between border-b-[1.5px] border-fg pb-1.5">
+        <h2 className="font-serif text-[20px] font-semibold">Cards</h2>
         {sessions[0] && (
-          <span className="text-[13px] text-faint">
+          <span className="text-[11.5px] text-muted">
             Last session {sessions[0].accuracy}% in {sessions[0].mode}
           </span>
         )}
       </div>
-      <ul className="mt-3 flex flex-col gap-2">
+      <ul>
         {cards.map((card, i) => (
-          <li key={card.id} className="group grid grid-cols-[1fr_1fr_auto] items-center gap-4 rounded-card bg-surface px-5 py-3.5 shadow-card">
-            <div className="flex items-start gap-4">
-              <span className="w-6 shrink-0 pt-0.5 text-[12px] tabular-nums text-faint">{i + 1}</span>
+          <li key={card.id} className="group border-b border-line py-3.5 transition-colors hover:bg-surface-2/35">
+            <div className="grid grid-cols-[26px_minmax(0,1fr)] gap-x-3 gap-y-2.5 px-1 sm:grid-cols-[26px_minmax(0,1fr)_minmax(0,1.1fr)_auto] sm:gap-4">
+              <span className="pt-1 text-[11.5px] tabular-nums text-faint">{String(i + 1).padStart(2, '0')}</span>
               <div className="min-w-0">
-                <p className="text-[15px] font-medium leading-snug">{card.term}</p>
-                {card.hasImage && <img src={`/api/decks/${deck.id}/cards/${card.id}/image`} alt="" className="mt-2 h-20 w-28 rounded-[12px] object-cover" />}
+                <p className="font-serif text-[16.5px] font-semibold leading-snug">{card.term}</p>
+                <p className="mt-1 text-[13px] leading-snug text-muted sm:hidden">{card.definition}</p>
+                {card.hasImage && <img src={`/api/decks/${deck.id}/cards/${card.id}/image`} alt="" className="mt-2 h-20 w-28 rounded-[3px] border border-line object-cover" />}
               </div>
-            </div>
-            <p className="border-l border-line pl-4 text-[14.5px] leading-snug text-muted">{card.definition}</p>
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                {me?.capabilities.files && (
-                  <button
-                    type="button"
-                    aria-label={card.hasImage ? 'Remove image' : 'Add image'}
-                    onClick={() => {
-                      if (card.hasImage) removeImage.mutate(card.id)
-                      else {
-                        setImageTarget(card.id)
-                        fileInput.current?.click()
-                      }
-                    }}
-                    className={cx('grid size-8 place-items-center rounded-tile text-faint hover:bg-surface-2 hover:text-fg', card.hasImage && 'text-accent')}
-                  >
-                    <ImageIcon className="size-4" />
+              <p className="hidden border-l border-line pl-4 text-[13.5px] leading-snug text-muted sm:block">{card.definition}</p>
+              <div className="col-span-2 flex items-center justify-between gap-3 border-t border-line pt-2 sm:col-span-1 sm:justify-end sm:border-0 sm:pt-0">
+                <div className="flex items-center gap-0.5 opacity-100 transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
+                  {me?.capabilities.files && (
+                    <button
+                      type="button"
+                      aria-label={card.hasImage ? 'Remove image' : 'Add image'}
+                      onClick={() => {
+                        if (card.hasImage) removeImage.mutate(card.id)
+                        else {
+                          setImageTarget(card.id)
+                          fileInput.current?.click()
+                        }
+                      }}
+                      className={cx('grid size-9 place-items-center rounded-tile text-faint hover:bg-surface-2 hover:text-fg sm:size-8', card.hasImage && 'text-accent')}
+                    >
+                      <ImageIcon className="size-4" />
+                    </button>
+                  )}
+                  <button type="button" aria-label="Edit card" onClick={() => setEditingCard(card)} className="grid size-9 place-items-center rounded-tile text-faint hover:bg-surface-2 hover:text-fg sm:size-8">
+                    <Pencil className="size-4" />
                   </button>
-                )}
-                <button type="button" aria-label="Edit card" onClick={() => setEditingCard(card)} className="grid size-8 place-items-center rounded-tile text-faint hover:bg-surface-2 hover:text-fg">
-                  <Pencil className="size-4" />
-                </button>
-                <button type="button" aria-label="Delete card" onClick={() => removeCard.mutate(card.id)} className="grid size-8 place-items-center rounded-tile text-faint hover:bg-surface-2 hover:text-danger">
-                  <Trash2 className="size-4" />
-                </button>
+                  <button type="button" aria-label="Delete card" onClick={() => removeCard.mutate(card.id)} className="grid size-9 place-items-center rounded-tile text-faint hover:bg-surface-2 hover:text-danger sm:size-8">
+                    <Trash2 className="size-4" />
+                  </button>
+                </div>
+                <MasteryPill value={card.progress.mastery} />
               </div>
-              <span className="w-[88px] text-right"><MasteryPill value={card.progress.mastery} /></span>
             </div>
           </li>
         ))}
         {cards.length === 0 && (
-          <li className="rounded-card border-2 border-dashed border-line-strong py-12 text-center">
-            <p className="text-[15px] font-medium">No cards yet</p>
+          <li className="border-b border-line py-14 text-center">
+            <p className="font-serif text-[20px] font-semibold">No cards yet</p>
+            <p className="mt-1 text-[13.5px] text-muted">Add a few to start the first round.</p>
             <Button variant="primary" className="mt-4" onClick={() => setAdding(true)}>
               <Plus />
               Add cards
@@ -198,7 +205,7 @@ export function Deck() {
 export function MasteryPill({ value }: { value: number }) {
   const tone = value >= 80 ? 'bg-success-soft text-success' : value >= 40 ? 'bg-warning-soft text-warning' : value > 0 ? 'bg-danger-soft text-danger' : 'bg-surface-2 text-faint'
   const label = value >= 80 ? 'Mastered' : value >= 40 ? 'Learning' : value > 0 ? 'Weak' : 'New'
-  return <span className={cx('inline-flex h-6 items-center gap-1 rounded-[8px] px-2 text-[12px] font-medium', tone)}>{value >= 80 && <Check className="size-3" />}{label}</span>
+  return <span className={cx('inline-flex h-[22px] items-center gap-1 rounded-[3px] px-1.5 text-[11px] font-semibold', tone)}>{value >= 80 && <Check className="size-3" />}{label}</span>
 }
 
 function FieldInput(props: React.ComponentPropsWithoutRef<typeof Input>) {
@@ -245,7 +252,7 @@ function AddCardsDialog({ open, onClose, deckId }: { open: boolean; onClose: () 
     >
       <div className="grid h-9 grid-cols-2 rounded-control bg-surface-2 p-1 text-[13px] font-medium">
         {(['one', 'bulk'] as const).map((t) => (
-          <button key={t} type="button" onClick={() => setTab(t)} className={cx('rounded-[10px] transition-colors', tab === t ? 'bg-surface shadow-card' : 'text-muted')}>
+          <button key={t} type="button" onClick={() => setTab(t)} className={cx('rounded-[4px] border transition-colors', tab === t ? 'border-line bg-surface font-semibold text-fg' : 'border-transparent text-muted hover:text-fg')}>
             {t === 'one' ? 'One by one' : 'Paste a list'}
           </button>
         ))}

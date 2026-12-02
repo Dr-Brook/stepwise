@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { StudyFrame } from '../components/Shell'
-import { Summary, shuffle } from '../components/Summary'
+import { Summary } from '../components/Summary'
+import { shuffle } from '../lib/random'
 import { Spinner } from '../components/ui'
 import { useDeck } from '../lib/api'
 import { cx } from '../lib/cx'
@@ -73,9 +74,9 @@ export function Flashcards() {
         <Summary deckId={data.deck.id} mode="flashcards" results={results} startedAt={startedAt} onAgain={restart} />
       ) : (
         <div className="flex flex-1 flex-col">
-          <div className="flex items-center justify-between text-[13px] font-medium">
-            <span className="inline-flex h-7 items-center rounded-[9px] bg-danger-soft px-2.5 tabular-nums text-danger">{results.length - known} still learning</span>
-            <span className="inline-flex h-7 items-center rounded-[9px] bg-success-soft px-2.5 tabular-nums text-success">{known} known</span>
+          <div className="flex items-center justify-between border-b border-line pb-2 text-[11.5px] font-semibold">
+            <span className="tabular-nums text-danger">{results.length - known} still learning</span>
+            <span className="tabular-nums text-success">{known} known</span>
           </div>
 
           <div className="relative mt-5 flex-1 [perspective:1600px]" style={{ minHeight: 360 }}>
@@ -92,15 +93,15 @@ export function Flashcards() {
                   exit="exit"
                   transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                   className="preserve-3d absolute inset-0 w-full cursor-pointer text-left"
-                  aria-label="Flip card"
+                  aria-label={flipped ? `Definition: ${card.definition}. Flip to show the term.` : `Term: ${card.term}. Flip to show the definition.`}
                 >
                   <motion.div animate={{ rotateY: flipped ? 180 : 0 }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }} className="preserve-3d relative size-full">
-                    <Face label="Term" className="bg-surface">
-                      {card.hasImage && <img src={`/api/decks/${data.deck.id}/cards/${card.id}/image`} alt="" className="mb-6 max-h-[180px] rounded-[16px] object-cover" />}
-                      <p className="text-balance text-center text-[32px] font-bold tracking-tight sm:text-[40px]">{card.term}</p>
+                    <Face label="Term" hidden={flipped} className="border-t-[3px] border-t-accent bg-surface">
+                      {card.hasImage && <img src={`/api/decks/${data.deck.id}/cards/${card.id}/image`} alt="" className="mb-6 max-h-[180px] rounded-[3px] border border-line object-cover" />}
+                      <p className="text-balance text-center font-serif text-[34px] font-semibold leading-[1.12] sm:text-[46px]">{card.term}</p>
                     </Face>
-                    <Face label="Definition" className="bg-fg text-white [transform:rotateY(180deg)]">
-                      <p className="text-balance text-center text-[22px] font-medium leading-snug sm:text-[28px]">{card.definition}</p>
+                    <Face label="Definition" hidden={!flipped} className="border-t-[3px] border-t-mark bg-fg text-surface [transform:rotateY(180deg)]">
+                      <p className="text-balance text-center font-serif text-[22px] font-medium leading-[1.35] sm:text-[28px]">{card.definition}</p>
                     </Face>
                   </motion.div>
                 </motion.button>
@@ -109,29 +110,29 @@ export function Flashcards() {
           </div>
 
           <div className="mt-6 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-            <button type="button" onClick={() => answer(false)} className="inline-flex h-14 items-center justify-center gap-2 rounded-[16px] border-2 border-danger/30 bg-danger-soft text-[15px] font-semibold text-danger transition-colors hover:border-danger">
-              <X className="size-5" />
+            <button type="button" onClick={() => answer(false)} className="inline-flex h-12 items-center justify-center gap-2 rounded-[4px] border border-danger/45 bg-surface text-[13.5px] font-semibold text-danger transition-colors hover:border-danger hover:bg-danger-soft">
+              <X className="size-4" />
               Still learning
             </button>
-            <button type="button" onClick={() => setFlipped((f) => !f)} aria-label="Flip" className="grid size-14 place-items-center rounded-[16px] border border-line-strong bg-surface text-muted transition-colors hover:text-fg">
-              <RotateCcw className="size-5" />
+            <button type="button" onClick={() => setFlipped((f) => !f)} aria-label="Flip" className="grid size-12 place-items-center rounded-[4px] border border-line-strong bg-surface text-muted transition-colors hover:border-fg hover:text-fg">
+              <RotateCcw className="size-4" />
             </button>
-            <button type="button" onClick={() => answer(true)} className="inline-flex h-14 items-center justify-center gap-2 rounded-[16px] border-2 border-success/30 bg-success-soft text-[15px] font-semibold text-success transition-colors hover:border-success">
-              <Check className="size-5" />
+            <button type="button" onClick={() => answer(true)} className="inline-flex h-12 items-center justify-center gap-2 rounded-[4px] border border-success/45 bg-surface text-[13.5px] font-semibold text-success transition-colors hover:border-success hover:bg-success-soft">
+              <Check className="size-4" />
               Got it
             </button>
           </div>
-          <p className="mt-3 text-center text-[12.5px] text-faint">Space flips, arrow keys answer</p>
+          <p className="mt-3 text-center text-[11.5px] text-faint">Space flips, arrow keys answer</p>
         </div>
       )}
     </StudyFrame>
   )
 }
 
-function Face({ label, className, children }: { label: string; className?: string; children: React.ReactNode }) {
+function Face({ label, className, children, hidden }: { label: string; className?: string; children: React.ReactNode; hidden?: boolean }) {
   return (
-    <div className={cx('backface-hidden absolute inset-0 flex flex-col items-center justify-center rounded-[28px] p-8 shadow-float sm:p-12', className)}>
-      <span className="absolute left-6 top-5 text-[12.5px] font-medium opacity-50">{label}</span>
+    <div aria-hidden={hidden} className={cx('backface-hidden absolute inset-0 flex flex-col items-center justify-center rounded-[10px] border border-line p-7 sm:p-12', className)}>
+      <span className="absolute left-5 top-4 text-[10.5px] font-semibold opacity-60">{label}</span>
       {children}
     </div>
   )
