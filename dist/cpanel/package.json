@@ -1,0 +1,16 @@
+{
+  "name": "stepwise",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "start": "node app.cjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.0",
+    "mysql2": "^3.24.6"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

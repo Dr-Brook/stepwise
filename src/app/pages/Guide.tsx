@@ -98,8 +98,7 @@ export function GuideChapterPage() {
       )}
 
                 <p className="mt-6 text-[12px] leading-relaxed text-faint">
-            {chapter.provenance ??
-              'Adapted from the “How to Use This Book” chapter of First Aid for the USMLE Step 1 2026, applied to studying with decks.'}
+            {chapter.provenance ?? 'Adapted from First Aid for the USMLE Step 1 2026.'}
           </p>
 
       <nav className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">

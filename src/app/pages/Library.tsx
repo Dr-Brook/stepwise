@@ -8,7 +8,7 @@ import { Button, Dialog, EmptyState, Field, Input, Skeleton, Textarea, useFieldI
 import { api, useApiMutation, useDecks, useMe } from '../lib/api'
 import { TRACK, type Deck } from '../../shared/types'
 
-const SECTIONS = ['Section I', 'Section II', 'Section III', 'Supplement', 'AnKing', 'Your own']
+const SECTIONS = ['Section I', 'Section II', 'Section III', 'AnKing', 'Your own']
 
 export function Library() {
   const { data: me } = useMe()
