@@ -1,15 +1,17 @@
-import { hueFor, id } from './db'
-
 // The starter library: one deck per high-yield USMLE Step 1 subject. Each card
 // is a term and a short, exam-shaped definition. Decks start with no progress,
 // so mastery, due counts and the review schedule reflect only real studying.
+//
+// A card's identity is its prompt. Fixing a definition updates the card a learner
+// has been studying, so their progress survives; rewording a prompt starts that
+// one card over. See starter-sync.ts for how an edit reaches existing accounts.
 //
 // Section III organ-system decks are added in the book's order: Cardiovascular,
 // Endocrine, Gastrointestinal, Hematology and Oncology, Musculoskeletal/Skin/
 // Connective Tissue, Neurology and Special Senses, Psychiatry, Renal,
 // Reproductive, Respiratory. ("Approaching the Organ Systems" is the guide
 // chapter, not a deck.)
-type SeedDeck = {
+export type SeedDeck = {
   title: string
   description: string
   cards: [string, string][]
@@ -24,7 +26,7 @@ type SeedDeck = {
 // Section III the organ systems. No deck is left without a source section: the
 // cross-cutting physiology and anatomy cards sit in the organ-system deck whose
 // chapter teaches them, and the lab-values tables are one deck per table.
-const FILING: Record<string, { section: string; chapter: string; topic: string }> = {
+export const FILING: Record<string, { section: string; chapter: string; topic: string }> = {
   'Molecular biology': { section: 'Section II', chapter: 'Biochemistry', topic: 'Molecular biology' },
   'Genetics': { section: 'Section II', chapter: 'Biochemistry', topic: 'Genetics' },
   'Laboratory techniques': { section: 'Section II', chapter: 'Biochemistry', topic: 'Laboratory techniques' },
@@ -49,7 +51,7 @@ const FILING: Record<string, { section: string; chapter: string; topic: string }
   'Respiratory': { section: 'Section III', chapter: 'Respiratory', topic: 'Lungs and pleura' },
 }
 
-const decks: SeedDeck[] = [
+export const decks: SeedDeck[] = [
   {
     title: 'Molecular biology',
     description: 'Chromatin, DNA, replication and nucleotide synthesis from the Section II biochemistry chapter.',
@@ -672,161 +674,3 @@ const decks: SeedDeck[] = [
     ],
   },
 ]
-
-// A starter deck carries a fingerprint of everything a sync writes: its cards and
-// its filing. When the content changes, the fingerprint stored on a learner's deck
-// stops matching and that one deck is brought up to date in place.
-//
-// A card's identity is its prompt. That is what lets a definition edit update the
-// row a learner has been studying, so mastery, due dates and history stay attached.
-// A hand-written id per card would also survive a reworded prompt, but it means an
-// id on all 488 cards and one forgotten edit silently merges two cards' progress,
-// so a reworded prompt is treated as a new card instead.
-function fingerprint(text: string): string {
-  let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return (h >>> 0).toString(36)
-}
-
-function starterHash(deck: SeedDeck): string {
-  const filing = FILING[deck.title]
-  const cards = deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join('\u0001')
-  return fingerprint(`${cards}\u0002${filing?.section}\u0000${filing?.chapter}\u0000${filing?.topic}`)
-}
-
-type Starter = { deck: SeedDeck; hash: string }
-
-const STARTERS: Starter[] = decks.map((deck) => ({ deck, hash: starterHash(deck) }))
-// Keyed by the starter's title, which is also the deck's seed key.
-const STARTER_BY_TITLE = new Map(STARTERS.map((starter) => [starter.deck.title, starter]))
-
-export async function seedUser(db: D1Database, owner: string) {
-  const t = Date.now()
-  const statements: D1PreparedStatement[] = []
-
-  STARTERS.forEach(({ deck, hash }, di) => {
-    const deckId = id()
-    const createdAt = t - (STARTERS.length - di) * 60_000
-    statements.push(
-      db
-        .prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, hash, createdAt, createdAt),
-    )
-    deck.cards.forEach(([term, definition], ci) => {
-      statements.push(
-        db
-          .prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(id(), owner, deckId, term, definition, ci, term, createdAt + ci),
-      )
-    })
-  })
-
-  statements.push(db.prepare(`UPDATE users SET seeded_at = ? WHERE owner_sub = ?`).bind(t, owner))
-  for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40))
-}
-
-export async function clearUser(db: D1Database, owner: string) {
-  await db.batch(['sessions', 'card_progress', 'cards', 'decks'].map((table) => db.prepare(`DELETE FROM ${table} WHERE owner_sub = ?`).bind(owner)))
-  await db.prepare(`UPDATE users SET seeded_at = NULL WHERE owner_sub = ?`).bind(owner).run()
-}
-
-type StarterDeckRow = { id: string; title: string; seed_key: string | null; seed_hash: string | null }
-type StarterCardRow = { id: string; term: string; seed_key: string | null }
-
-// Two loads of the app can ask for /api/me at the same time; without this, both
-// would see the same stale fingerprint and insert the same new cards twice.
-const syncing = new Map<string, Promise<void>>()
-
-/**
- * Brings an account's starter decks up to the content they were shipped with,
- * touching only the decks whose content actually changed. Decks the learner made,
- * imported or renamed away from a starter title are left alone, and so is a
- * starter deck they deleted. Progress is kept: matching cards keep their ids. A
- * single card deleted out of a starter deck returns with the next content change.
- */
-export function syncStarterDecks(db: D1Database, owner: string): Promise<void> {
-  const running = syncing.get(owner)
-  if (running) return running
-  const task = syncDecks(db, owner).finally(() => syncing.delete(owner))
-  syncing.set(owner, task)
-  return task
-}
-
-async function syncDecks(db: D1Database, owner: string) {
-  const rows = await db
-    .prepare(`SELECT id, title, seed_key, seed_hash FROM decks WHERE owner_sub = ?`)
-    .bind(owner)
-    .all<StarterDeckRow>()
-  for (const row of rows.results) {
-    // A library seeded before this gate has no key yet; its title is the key.
-    const starter = STARTER_BY_TITLE.get(row.seed_key ?? row.title)
-    if (!starter) continue
-    if (row.seed_hash === starter.hash) continue
-    await syncDeck(db, owner, row, starter)
-  }
-}
-
-async function syncDeck(db: D1Database, owner: string, deck: StarterDeckRow, starter: Starter) {
-  const { deck: seed, hash } = starter
-  const t = Date.now()
-  const rows = await db
-    .prepare(`SELECT id, term, seed_key FROM cards WHERE owner_sub = ? AND deck_id = ?`)
-    .bind(owner, deck.id)
-    .all<StarterCardRow>()
-  const existing = rows.results
-  const keyed = new Map(existing.filter((card) => card.seed_key).map((card) => [card.seed_key as string, card]))
-  const unknown = existing.filter((card) => !card.seed_key)
-  const prompts = new Set(seed.cards.map(([term]) => term))
-  const used = new Set<string>()
-  const statements: D1PreparedStatement[] = []
-  // A deck from before this gate still holds prompts the content later folded
-  // away. They are not the learner's, so adoption drops them; once the deck has a
-  // key, an unkeyed card can only be one the learner wrote.
-  const retired = deck.seed_key ? null : new Set(seed.retired ?? [])
-
-  seed.cards.forEach(([term, definition], index) => {
-    // The row this prompt created, else an unkeyed row with the same prompt —
-    // which is how a library seeded before this gate adopts its own cards and
-    // keeps their ids, so progress carries over.
-    let row = keyed.get(term)
-    if (!row) {
-      const at = unknown.findIndex((card) => card.term === term)
-      if (at >= 0) row = unknown.splice(at, 1)[0]
-    }
-    if (row) {
-      used.add(row.id)
-      statements.push(
-        db.prepare(`UPDATE cards SET term = ?, definition = ?, position = ?, seed_key = ? WHERE owner_sub = ? AND id = ?`).bind(term, definition, index, term, owner, row.id),
-      )
-    } else {
-      statements.push(
-        db
-          .prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(id(), owner, deck.id, term, definition, index, term, t + index),
-      )
-    }
-  })
-
-  // Cards the content no longer has, plus pre-gate leftovers whose prompt the
-  // content now owns (the duplicate prompts that were removed from a deck). A
-  // card with no seed key and wording of its own belongs to the learner and stays.
-  for (const card of existing) {
-    if (used.has(card.id)) continue
-    const stale = card.seed_key ? !prompts.has(card.seed_key) : prompts.has(card.term) || retired?.has(card.term) === true
-    if (!stale) continue
-    statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, card.id))
-    statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, card.id))
-  }
-
-  const filing = FILING[seed.title]
-  statements.push(
-    db
-      .prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`)
-      .bind(seed.title, hash, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id),
-  )
-
-  for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40))
-}

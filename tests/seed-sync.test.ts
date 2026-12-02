@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 
 import { COLUMNS, SCHEMA } from '../src/worker/db'
-import { seedUser, syncStarterDecks } from '../src/worker/seed'
+import { seedUser, syncStarterDecks } from '../src/worker/starter-sync'
 
 // The shared routes speak D1; a file-backed SQLite is enough to exercise them.
 const OWNER = 'owner-1'
@@ -158,6 +158,39 @@ test('a prompt the content gains is inserted as a new card', async () => {
   expect(back.id).not.toBe(gone.id)
   expect(back.seed_key).toBe(gone.term)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE deck_id = ?`, deck.id).n).toBe(28)
+})
+
+test('a repeated key collapses onto the older row and keeps its progress', async () => {
+  const { db, sqlite } = await seededAccount()
+  const deck = one(sqlite, `SELECT id FROM decks WHERE owner_sub = ? AND title = 'Renal'`, OWNER)
+  const card = one(sqlite, `SELECT id, term, created_at FROM cards WHERE deck_id = ? ORDER BY position LIMIT 1`, deck.id)
+  sqlite.run(`INSERT INTO card_progress (card_id, owner_sub, deck_id, mastery) VALUES (?, ?, ?, 80)`, [card.id, OWNER, deck.id])
+  // What a lost race between two workers leaves behind: a newer row, no progress.
+  sqlite.run(
+    `INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES ('clone', ?, ?, ?, 'copy', 99, ?, ?)`,
+    [OWNER, deck.id, card.term, card.term, Number(card.created_at) + 5],
+  )
+  sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
+
+  await syncStarterDecks(db, OWNER)
+
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'clone'`).n).toBe(0)
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE deck_id = ?`, deck.id).n).toBe(28)
+  expect(one(sqlite, `SELECT mastery FROM card_progress WHERE card_id = ?`, card.id).mastery).toBe(80)
+})
+
+test('a description or filing the content changed is restored on the next load', async () => {
+  const { db, sqlite } = await seededAccount()
+  const deck = one(sqlite, `SELECT id, description FROM decks WHERE owner_sub = ? AND title = 'Renal'`, OWNER)
+  sqlite.run(`UPDATE decks SET description = 'my own words', section = NULL WHERE id = ?`, [deck.id])
+  sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
+
+  await syncStarterDecks(db, OWNER)
+
+  const after = one(sqlite, `SELECT description, section, seed_hash FROM decks WHERE id = ?`, deck.id)
+  expect(after.description).toBe(deck.description)
+  expect(after.section).toBe('Section III')
+  expect(after.seed_hash).not.toBe('stale')
 })
 
 test('every starter deck seeds exactly one card per prompt', async () => {

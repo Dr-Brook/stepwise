@@ -869,6 +869,8 @@ var decks$1 = [
 		]
 	}
 ];
+//#endregion
+//#region src/worker/starter-sync.ts
 function fingerprint(text) {
 	let h = 2166136261;
 	for (let i = 0; i < text.length; i++) {
@@ -879,7 +881,12 @@ function fingerprint(text) {
 }
 function starterHash(deck) {
 	const filing = FILING[deck.title];
-	return fingerprint(`${deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join("")}\u0002${filing?.section}\u0000${filing?.chapter}\u0000${filing?.topic}`);
+	return fingerprint(`${deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join("")}\u0002${[
+		deck.description,
+		filing?.section,
+		filing?.chapter,
+		filing?.topic
+	].join("\0")}`);
 }
 var STARTERS = decks$1.map((deck) => ({
 	deck,
@@ -936,8 +943,9 @@ async function syncDecks(db, owner) {
 async function syncDeck(db, owner, deck, starter) {
 	const { deck: seed, hash } = starter;
 	const t = Date.now();
-	const existing = (await db.prepare(`SELECT id, term, seed_key FROM cards WHERE owner_sub = ? AND deck_id = ?`).bind(owner, deck.id).all()).results;
-	const keyed = new Map(existing.filter((card) => card.seed_key).map((card) => [card.seed_key, card]));
+	const existing = (await db.prepare(`SELECT id, term, seed_key FROM cards WHERE owner_sub = ? AND deck_id = ? ORDER BY created_at, id`).bind(owner, deck.id).all()).results;
+	const keyed = /* @__PURE__ */ new Map();
+	for (const card of existing) if (card.seed_key && !keyed.has(card.seed_key)) keyed.set(card.seed_key, card);
 	const unknown = existing.filter((card) => !card.seed_key);
 	const prompts = new Set(seed.cards.map(([term]) => term));
 	const used = /* @__PURE__ */ new Set();
@@ -956,13 +964,13 @@ async function syncDeck(db, owner, deck, starter) {
 	});
 	for (const card of existing) {
 		if (used.has(card.id)) continue;
-		if (!(card.seed_key ? !prompts.has(card.seed_key) : prompts.has(card.term) || retired?.has(card.term) === true)) continue;
+		if (!(Boolean(card.seed_key) || prompts.has(card.term) || retired?.has(card.term) === true)) continue;
 		statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, card.id));
 		statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, card.id));
 	}
 	const filing = FILING[seed.title];
-	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, hash, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id));
-	for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
+	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, description = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, hash, seed.description, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id));
+	await db.batch(statements);
 }
 //#endregion
 //#region src/worker/routes/account.ts
@@ -980,7 +988,11 @@ account.get("/me", async (c) => {
 		await seedUser(db, user.sub);
 		row = { seeded_at: now() };
 	}
-	await syncStarterDecks(db, user.sub);
+	try {
+		await syncStarterDecks(db, user.sub);
+	} catch (error) {
+		console.error("[stepwise] starter content refresh failed", error);
+	}
 	const mode = authMode(c.env, c.req.raw);
 	return privateJson(c, {
 		user: {
