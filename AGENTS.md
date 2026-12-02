@@ -55,3 +55,8 @@ The app must keep behaving the way the Guide says studying works:
 - Remove anything not supplied.
 - Prune cards the new section shows to be low yield.
 - Run `bun run typecheck` and `bun run build`.
+
+## Commits
+
+- No tool or AI credit in commit messages: no credit line for the
+  assistant and no co-author trailer.
