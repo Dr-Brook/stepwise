@@ -23,7 +23,14 @@ export function Library() {
   const decks = data?.items ?? []
   const groups = SECTIONS.map((section) => ({ section, decks: decks.filter((d) => (d.section ?? 'Your own') === section) })).filter((g) => g.decks.length > 0)
   const due = decks.reduce((n, d) => n + d.dueCount, 0)
-  const next = decks.find((d) => d.dueCount > 0) ?? decks[0]
+  // The card continues the last deck opened. The rest of the library keeps the
+  // API's last-studied order, so pick the card locally.
+  const next = [...decks].sort((a, b) => {
+    const recency = (deck: Deck) => deck.lastAccessedAt ?? deck.lastStudiedAt ?? deck.updatedAt
+    return recency(b) - recency(a)
+  })[0]
+  const nextHref = next ? (next.cardCount === 0 ? `/decks/${next.id}` : next.cardCount < 4 ? `/decks/${next.id}/flashcards` : `/decks/${next.id}/learn`) : ''
+  const nextLabel = next ? (next.cardCount === 0 ? 'Open deck' : next.cardCount < 4 ? 'Review flashcards' : 'Start session') : ''
   const first = me?.user.name?.split(' ')[0]
   const hour = new Date().getHours()
 
@@ -53,16 +60,15 @@ export function Library() {
       {next && (
         <section className="mt-6 grid border border-line bg-surface sm:grid-cols-[minmax(0,1fr)_auto]">
           <div className="p-5 sm:p-6">
-            <p className="text-[11.5px] font-semibold text-muted">{next.dueCount > 0 ? 'Next up' : 'Keep it fresh'}</p>
+            <p className="text-[11.5px] font-semibold text-muted">{next.cardCount === 0 ? 'New deck' : next.dueCount > 0 ? 'Next up' : 'Keep it fresh'}</p>
             <h2 className="mt-1 font-serif text-[26px] font-semibold leading-tight">{next.title}</h2>
             <p className="mt-1.5 text-[13.5px] text-muted">
-              {next.dueCount > 0 ? `${next.dueCount} cards due` : `${next.cardCount} cards`} · about {Math.max(2, Math.ceil((next.dueCount || next.cardCount) / 5))} minutes
+              {next.cardCount === 0
+                ? 'No cards yet'
+                : `${next.dueCount > 0 ? `${next.dueCount} cards due` : `${next.cardCount} cards`} · about ${Math.max(2, Math.ceil((next.dueCount || next.cardCount) / 5))} minutes`}
             </p>
-            <Link
-              to={`/decks/${next.id}/learn`}
-              className={buttonClass({ variant: 'primary', className: 'mt-5' })}
-            >
-              Start session
+            <Link to={nextHref} className={buttonClass({ variant: 'primary', className: 'mt-5' })}>
+              {nextLabel}
               <ArrowRight className="size-4" />
             </Link>
           </div>

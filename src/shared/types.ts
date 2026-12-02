@@ -19,6 +19,7 @@ export interface Deck {
   mastered: number
   mastery: number
   dueCount: number
+  lastAccessedAt: number | null
   lastStudiedAt: number | null
   createdAt: number
   updatedAt: number
@@ -106,6 +107,7 @@ export interface LibraryBackup {
     hue: number
     createdAt: number
     updatedAt: number
+    lastAccessedAt: number | null
     lastStudiedAt: number | null
   }[]
   cards: {

@@ -18,6 +18,7 @@ export const SCHEMA = [
     description TEXT,
     hue INTEGER NOT NULL DEFAULT 250,
     last_studied_at INTEGER,
+    last_accessed_at INTEGER,
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   )`,
@@ -77,6 +78,7 @@ export const COLUMNS = [
   `ALTER TABLE decks ADD COLUMN seed_key TEXT`,
   `ALTER TABLE decks ADD COLUMN seed_hash TEXT`,
   `ALTER TABLE cards ADD COLUMN seed_key TEXT`,
+  `ALTER TABLE decks ADD COLUMN last_accessed_at INTEGER`,
 ]
 
 const ready = new WeakMap<D1Database, Promise<void>>()
@@ -146,6 +148,7 @@ export function mapDeck(r: Row) {
     mastered: Number(r.mastered ?? 0),
     mastery: Math.round(Number(r.mastery ?? 0)),
     dueCount: Number(r.due_count ?? 0),
+    lastAccessedAt: r.last_accessed_at === null || r.last_accessed_at === undefined ? null : Number(r.last_accessed_at),
     lastStudiedAt: r.last_studied_at === null || r.last_studied_at === undefined ? null : Number(r.last_studied_at),
     createdAt: Number(r.created_at),
     updatedAt: Number(r.updated_at),

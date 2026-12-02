@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { parseBackup } from '../src/worker/routes/transfer'
 
-const deck = { id: 'd1', title: '  Renal  ', hue: 300, createdAt: 1, updatedAt: 2, lastStudiedAt: null }
+const deck = { id: 'd1', title: '  Renal  ', hue: 300, createdAt: 1, updatedAt: 2, lastAccessedAt: 8, lastStudiedAt: null }
 const card = { id: 'c1', deckId: 'd1', term: 'Loop diuretics', definition: 'NKCC2', position: 0, createdAt: 3 }
 
 test('a backup is validated and trimmed to the fields the schema knows', () => {
@@ -18,6 +18,7 @@ test('a backup is validated and trimmed to the fields the schema knows', () => {
     ],
   })
   expect(backup.decks[0].title).toBe('Renal')
+  expect(backup.decks[0].lastAccessedAt).toBe(8)
   expect(backup.cards[0]).not.toHaveProperty('extra')
   expect(backup.progress[0].mastery).toBe(100)
   // The unknown mode is dropped rather than stored.

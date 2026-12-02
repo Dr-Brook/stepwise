@@ -23,6 +23,7 @@ export const SCHEMA = [
     topic VARCHAR(120) NULL,
     hue INT NOT NULL DEFAULT 250,
     last_studied_at BIGINT NULL,
+    last_accessed_at BIGINT NULL,
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL,
     KEY decks_owner (owner_sub, updated_at)
@@ -95,6 +96,7 @@ export const MIGRATIONS = [
   `ALTER TABLE decks ADD COLUMN seed_key VARCHAR(120) NULL`,
   `ALTER TABLE decks ADD COLUMN seed_hash VARCHAR(32) NULL`,
   `ALTER TABLE cards ADD COLUMN seed_key VARCHAR(300) NULL`,
+  `ALTER TABLE decks ADD COLUMN last_accessed_at BIGINT NULL`,
 ]
 
 const DUPLICATE_COLUMN = 1060

@@ -58,6 +58,7 @@ function mapDeck(r) {
 		mastered: Number(r.mastered ?? 0),
 		mastery: Math.round(Number(r.mastery ?? 0)),
 		dueCount: Number(r.due_count ?? 0),
+		lastAccessedAt: r.last_accessed_at === null || r.last_accessed_at === void 0 ? null : Number(r.last_accessed_at),
 		lastStudiedAt: r.last_studied_at === null || r.last_studied_at === void 0 ? null : Number(r.last_studied_at),
 		createdAt: Number(r.created_at),
 		updatedAt: Number(r.updated_at)
@@ -1129,6 +1130,10 @@ decks.get("/:id", async (c) => {
 		sessions: sessions.results.map(mapSession)
 	});
 });
+decks.post("/:id/access", async (c) => {
+	if (!(await c.get("db").prepare(`UPDATE decks SET last_accessed_at = ? WHERE owner_sub = ? AND id = ?`).bind(now(), c.get("user").sub, c.req.param("id")).run()).meta.changes) return c.json({ error: "Not found." }, 404);
+	return privateJson(c, { ok: true });
+});
 decks.patch("/:id", async (c) => {
 	const db = c.get("db");
 	const owner = c.get("user").sub;
@@ -1296,7 +1301,7 @@ decks.post("/:id/sessions", async (c) => {
 	const total = results.filter((r) => byId.has(r.cardId)).length;
 	const sessionId = id();
 	statements.push(db.prepare(`INSERT INTO sessions (id, owner_sub, deck_id, mode, score, total, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(sessionId, owner, deckId, input.mode, score, total, Math.max(0, Math.round(Number(input.durationMs) || 0)), t));
-	statements.push(db.prepare(`UPDATE decks SET last_studied_at = ?, updated_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, t, owner, deckId));
+	statements.push(db.prepare(`UPDATE decks SET last_studied_at = ?, last_accessed_at = ?, updated_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, t, t, owner, deckId));
 	for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
 	return privateJson(c, { session: {
 		id: sessionId,
@@ -1354,6 +1359,7 @@ function parseBackup(input) {
 			hue: count(deck.hue) || 250,
 			createdAt: count(deck.createdAt),
 			updatedAt: count(deck.updatedAt),
+			lastAccessedAt: optionalCount(deck.lastAccessedAt),
 			lastStudiedAt: optionalCount(deck.lastStudiedAt)
 		})),
 		cards: cards.map((card, index) => ({
@@ -1447,6 +1453,7 @@ transfer.get("/export", async (c) => {
 			hue: count(row.hue),
 			createdAt: count(row.created_at),
 			updatedAt: count(row.updated_at),
+			lastAccessedAt: optionalCount(row.last_accessed_at),
 			lastStudiedAt: optionalCount(row.last_studied_at)
 		})),
 		cards,
@@ -1490,7 +1497,7 @@ transfer.post("/import", async (c) => {
 	backup.decks.forEach((deck, index) => {
 		const deckId = id();
 		deckIds.set(deck.id, deckId);
-		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, last_studied_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, deck.section, deck.chapter, deck.topic, deck.hue, deck.lastStudiedAt, deck.createdAt || t + index, deck.updatedAt || deck.createdAt || t + index));
+		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, last_studied_at, last_accessed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, deck.section, deck.chapter, deck.topic, deck.hue, deck.lastStudiedAt, deck.lastAccessedAt ?? deck.lastStudiedAt, deck.createdAt || t + index, deck.updatedAt || deck.createdAt || t + index));
 	});
 	let images = 0;
 	let skippedCards = 0;
@@ -3105,6 +3112,7 @@ var SCHEMA = [
     topic VARCHAR(120) NULL,
     hue INT NOT NULL DEFAULT 250,
     last_studied_at BIGINT NULL,
+    last_accessed_at BIGINT NULL,
     created_at BIGINT NOT NULL,
     updated_at BIGINT NOT NULL,
     KEY decks_owner (owner_sub, updated_at)
@@ -3168,7 +3176,8 @@ var SCHEMA = [
 var MIGRATIONS = [
 	`ALTER TABLE decks ADD COLUMN seed_key VARCHAR(120) NULL`,
 	`ALTER TABLE decks ADD COLUMN seed_hash VARCHAR(32) NULL`,
-	`ALTER TABLE cards ADD COLUMN seed_key VARCHAR(300) NULL`
+	`ALTER TABLE cards ADD COLUMN seed_key VARCHAR(300) NULL`,
+	`ALTER TABLE decks ADD COLUMN last_accessed_at BIGINT NULL`
 ];
 var DUPLICATE_COLUMN = 1060;
 var ready = /* @__PURE__ */ new WeakMap();
