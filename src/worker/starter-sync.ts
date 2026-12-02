@@ -1,9 +1,10 @@
 import { hueFor, id } from './db'
 import { decks, FILING, type SeedDeck } from './seed'
 
-// A starter deck carries a fingerprint of everything a sync writes: its cards, its
-// description and its filing. When the content changes, the fingerprint stored on a
-// learner's deck stops matching and that one deck is brought up to date in place.
+// A starter deck carries a fingerprint of everything a sync writes: its cards and
+// its filing. When the content changes, the fingerprint stored on a learner's deck
+// stops matching and that one deck is brought up to date in place. The deck's title
+// and description stay the learner's, so they are neither fingerprinted nor written.
 //
 // A card's identity is its prompt. That is what lets a definition edit update the
 // row a learner has been studying, so mastery, due dates and history stay attached.
@@ -22,8 +23,16 @@ function fingerprint(text: string): string {
 function starterHash(deck: SeedDeck): string {
   const filing = FILING[deck.title]
   const cards = deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join('\u0001')
-  const meta = [deck.description, filing?.section, filing?.chapter, filing?.topic].join('\u0000')
+  const meta = [filing?.section, filing?.chapter, filing?.topic].join('\u0000')
   return fingerprint(`${cards}\u0002${meta}`)
+}
+
+// The two writers of starter cards — a fresh library, and a deck gaining a prompt —
+// share one shape, so the column list lives in a single place.
+function insertCard(db: D1Database, owner: string, deckId: string, term: string, definition: string, position: number, createdAt: number): D1PreparedStatement {
+  return db
+    .prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id(), owner, deckId, term, definition, position, term, createdAt)
 }
 
 type Starter = { deck: SeedDeck; hash: string }
@@ -45,11 +54,7 @@ export async function seedUser(db: D1Database, owner: string) {
         .bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, hash, createdAt, createdAt),
     )
     deck.cards.forEach(([term, definition], ci) => {
-      statements.push(
-        db
-          .prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(id(), owner, deckId, term, definition, ci, term, createdAt + ci),
-      )
+      statements.push(insertCard(db, owner, deckId, term, definition, ci, createdAt + ci))
     })
   })
 
@@ -74,7 +79,9 @@ const syncing = new Map<string, Promise<void>>()
  * touching only the decks whose content actually changed. Decks the learner made,
  * imported or renamed away from a starter title are left alone, and so is a
  * starter deck they deleted. Progress is kept: matching cards keep their ids. A
- * single card deleted out of a starter deck returns with the next content change.
+ * single card deleted out of a starter deck returns with the next content change,
+ * and a prompt moved to a different starter deck starts over because a prompt only
+ * identifies a card within its own deck.
  */
 export function syncStarterDecks(db: D1Database, owner: string): Promise<void> {
   const running = syncing.get(owner)
@@ -133,11 +140,7 @@ async function syncDeck(db: D1Database, owner: string, deck: StarterDeckRow, sta
         db.prepare(`UPDATE cards SET term = ?, definition = ?, position = ?, seed_key = ? WHERE owner_sub = ? AND id = ?`).bind(term, definition, index, term, owner, row.id),
       )
     } else {
-      statements.push(
-        db
-          .prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-          .bind(id(), owner, deck.id, term, definition, index, term, t + index),
-      )
+      statements.push(insertCard(db, owner, deck.id, term, definition, index, t + index))
     }
   })
 
@@ -156,8 +159,8 @@ async function syncDeck(db: D1Database, owner: string, deck: StarterDeckRow, sta
   const filing = FILING[seed.title]
   statements.push(
     db
-      .prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, description = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`)
-      .bind(seed.title, hash, seed.description, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id),
+      .prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`)
+      .bind(seed.title, hash, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id),
   )
 
   // A deck's rows are one transaction: the largest deck is 36 statements today.
