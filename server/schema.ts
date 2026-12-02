@@ -87,6 +87,18 @@ export const SCHEMA = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 ]
 
+// Additive migrations for a database that already exists. `CREATE TABLE IF NOT
+// EXISTS` does nothing to a live table, so a column added after a deployment
+// only appears through these. This list must stay in step with COLUMNS in
+// src/worker/db.ts, which is the same job for D1.
+export const MIGRATIONS = [
+  `ALTER TABLE decks ADD COLUMN seed_key VARCHAR(120) NULL`,
+  `ALTER TABLE decks ADD COLUMN seed_hash VARCHAR(32) NULL`,
+  `ALTER TABLE cards ADD COLUMN seed_key VARCHAR(300) NULL`,
+]
+
+const DUPLICATE_COLUMN = 1060
+
 const ready = new WeakMap<Pool, Promise<void>>()
 
 /** Runs the DDL once per pool; every statement is idempotent. */
@@ -95,6 +107,14 @@ export function ensureMysqlSchema(pool: Pool): Promise<void> {
   if (!pending) {
     pending = (async () => {
       for (const sql of SCHEMA) await pool.query(sql)
+      for (const sql of MIGRATIONS) {
+        try {
+          await pool.query(sql)
+        } catch (error) {
+          // 1060 is "duplicate column": this database already has it.
+          if ((error as { errno?: number }).errno !== DUPLICATE_COLUMN) throw error
+        }
+      }
     })().catch((error) => {
       ready.delete(pool)
       throw error
