@@ -120,6 +120,7 @@ export const GUIDE: GuideChapter[] = [
       'After reading a topic, test it with cases, flashcards and questions.',
       'Several days before the exam, return to what you have annotated.',
     ],
+    provenance: 'Adapted from “How to Use This Book,” the introduction to First Aid for the USMLE Step 1 2026. The deck-and-app framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'lab-values',
@@ -236,6 +237,7 @@ export const GUIDE: GuideChapter[] = [
         ],
       },
     ],
+    provenance: 'Adapted from the “Selected USMLE Laboratory Values” reference tables in First Aid for the USMLE Step 1 2026.',
   },
   {
     slug: 'usmle-step-1-basics',
@@ -341,7 +343,7 @@ export const GUIDE: GuideChapter[] = [
           {
             kind: 'callout',
             title: 'The lab window is in the exam',
-            text: 'Hb, WBC, calcium, sodium and potassium are worth knowing: the Lab values & normal ranges deck covers those values.',
+            text: 'Hb, WBC, calcium, sodium and potassium are worth knowing: the three lab-values decks cover those values.',
           },
           {
             kind: 'p',
@@ -425,6 +427,7 @@ export const GUIDE: GuideChapter[] = [
       'Normal lab values are one click away on test day, but knowing them saves minutes.',
       'Step 1 is pass/fail, and the estimated cut is around 60% correct.',
     ],
+    provenance: 'Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'learning-strategies',
@@ -512,6 +515,7 @@ export const GUIDE: GuideChapter[] = [
       'Space reviews over days and weeks instead of cramming them.',
       'Keep cards scarce and high yield; a curated deck beats a huge one.',
     ],
+    provenance: 'Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'timeline-for-study',
@@ -629,6 +633,7 @@ export const GUIDE: GuideChapter[] = [
       'Simulate full-length exams early and let the feedback set your priorities.',
       'In the last week: sleep, confirm logistics, review what you know.',
     ],
+    provenance: 'Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'study-materials',
@@ -710,6 +715,7 @@ export const GUIDE: GuideChapter[] = [
       'Use AI for mnemonics, summaries and practice items — then verify.',
       'Keep textbooks and syllabi for targeted gaps only.',
     ],
+    provenance: 'Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'test-taking-strategies',
@@ -766,6 +772,7 @@ export const GUIDE: GuideChapter[] = [
       'Go with your first hunch unless you know you are a good second-guesser.',
       'Keep 20 minutes for marked questions.',
     ],
+    provenance: 'Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'clinical-vignettes',
@@ -809,6 +816,7 @@ export const GUIDE: GuideChapter[] = [
       'Read the lead-in before the long stem when time is tight.',
       'The question often asks about the disease after you have diagnosed it.',
     ],
+    provenance: 'Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'if-you-think-you-failed',
@@ -855,6 +863,7 @@ export const GUIDE: GuideChapter[] = [
       'A failing report tells you which content areas to target.',
       'Keep your materials and your decks either way.',
     ],
+    provenance: 'Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s.',
   },
   {
     slug: 'approaching-the-organ-systems',

@@ -176,10 +176,20 @@ var FILING = {
 		chapter: "Public health sciences",
 		topic: "Epidemiology, biostatistics, ethics"
 	},
-	"Lab values & normal ranges": {
+	"Lab values — blood and serum": {
 		section: "Section I",
 		chapter: "Guide to efficient exam preparation",
-		topic: "Lab values"
+		topic: "Blood, plasma and serum"
+	},
+	"Lab values — hematologic": {
+		section: "Section I",
+		chapter: "Guide to efficient exam preparation",
+		topic: "Hematologic"
+	},
+	"Lab values — CSF, urine and other": {
+		section: "Section I",
+		chapter: "Guide to efficient exam preparation",
+		topic: "CSF, urine and body mass index"
 	},
 	"Cardiovascular": {
 		section: "Section III",
@@ -230,16 +240,6 @@ var FILING = {
 		section: "Section III",
 		chapter: "Respiratory",
 		topic: "Lungs and pleura"
-	},
-	"Anatomy & embryology": {
-		section: "Supplement",
-		chapter: "Provisional",
-		topic: "Awaiting its book section"
-	},
-	"Physiology": {
-		section: "Supplement",
-		chapter: "Provisional",
-		topic: "Awaiting its book section"
 	}
 };
 var decks$1 = [
@@ -322,24 +322,6 @@ var decks$1 = [
 		]
 	},
 	{
-		title: "Physiology",
-		description: "Renal handling, hemodynamics and the equations that carry a whole question block.",
-		cards: [
-			["Starling equation", "Net filtration = (capillary pressure - interstitial pressure) - (oncotic pressure - interstitial oncotic pressure)"],
-			["Determinants of GFR", "GFR = filtration coefficient (Kf) x net filtration pressure; angiotensin II constricts the efferent arteriole to preserve GFR"],
-			["Hormone that drives sodium reabsorption in the collecting duct", "Aldosterone: increases ENaC and basolateral Na+/K+ ATPase activity"],
-			["Site and receptor of ADH action", "Collecting duct V2 receptors: cAMP rises and aquaporin-2 inserts into the apical membrane"],
-			["Renal threshold for glucose", "About 200 mg/dL, with transport maximum around 375 mg/dL; glucose appears in urine above the threshold"],
-			["Main extracellular buffer", "Bicarbonate: pH = 6.1 + log([HCO3-] / (0.03 x PaCO2))"],
-			["Cardiac output and the Fick principle", "CO = heart rate x stroke volume; CO = oxygen consumption / arteriovenous oxygen difference"],
-			["Frank-Starling relationship", "Increasing preload (ventricular filling) increases stroke volume up to a point"],
-			["Main determinant of resting membrane potential", "Potassium permeability; the Na+/K+ ATPase maintains the gradients that set it"],
-			["Substance whose clearance measures GFR", "Inulin: freely filtered and neither secreted nor reabsorbed"],
-			["Substance whose clearance measures effective renal plasma flow", "PAH (para-aminohippurate): filtered and avidly secreted"],
-			["Rightward shift of the oxygen-hemoglobin dissociation curve", "Increased CO2, H+, temperature or 2,3-BPG, which lowers hemoglobin affinity for oxygen"]
-		]
-	},
-	{
 		title: "Pharmacology",
 		description: "Kinetics, receptor pharmacology and the classic toxicities, from the Section II pharmacology chapter.",
 		cards: [
@@ -358,12 +340,9 @@ var decks$1 = [
 			["PDE-5 inhibitors", "Contraindicated with nitrates because of hypotension; sildenafil also causes cyanopsia by inhibiting PDE-6 in the retina"],
 			["Drugs that prolong the QT interval", "Methadone, class IA and III antiarrhythmics, macrolides, fluoroquinolones, antipsychotics, TCAs, ondansetron and azole antifungals; risk of torsades de pointes"],
 			["Malignant hyperthermia", "Triggered by inhaled anesthetics and succinylcholine in patients with a ryanodine receptor mutation; antidote is dantrolene"],
-			["Zero-order elimination", "A constant amount of drug is eliminated per unit time regardless of concentration, so plasma concentration falls linearly; examples are phenytoin, ethanol and aspirin at high or toxic concentrations"],
-			["First-order elimination", "A constant fraction of drug is eliminated per unit time, so plasma concentration falls exponentially; applies to most drugs and is flow dependent"],
 			["Bioavailability", "The fraction of an administered dose reaching systemic circulation: 100% for an IV dose, but typically under 100% orally because of incomplete absorption and first-pass metabolism"],
 			["Cytochrome P-450 inducers", "St John’s wort, phenytoin, phenobarbital, modafinil, nevirapine, rifampin, griseofulvin, carbamazepine and chronic alcohol overuse induce CYP enzymes and lower levels of substrates such as warfarin, oral contraceptives and anti-epileptics"],
-			["Physostigmine", "Raises acetylcholine and crosses the blood-brain barrier because it is uncharged, making it the antidote for anticholinergic toxicity such as atropine overdose"],
-			["Organophosphate poisoning", "Insecticides such as fenthion, parathion and malathion irreversibly inhibit acetylcholinesterase, causing cholinergic excess"]
+			["Physostigmine", "Raises acetylcholine and crosses the blood-brain barrier because it is uncharged, making it the antidote for anticholinergic toxicity such as atropine overdose"]
 		]
 	},
 	{
@@ -451,24 +430,6 @@ var decks$1 = [
 		]
 	},
 	{
-		title: "Anatomy & embryology",
-		description: "Nerves, gut and pelvic relations, plus the embryology derivatives Step 1 tests.",
-		cards: [
-			["Nerve injured in a midshaft humerus fracture", "Radial nerve: wrist drop and loss of finger extension; the axillary nerve is injured at the surgical neck"],
-			["Nerve compressed in carpal tunnel syndrome", "Median nerve: numbness of the lateral three and a half digits with thenar atrophy"],
-			["Nerve injured by a fibular neck fracture", "Common fibular (peroneal) nerve: foot drop, loss of dorsiflexion and eversion, sensory loss over the dorsum of the foot"],
-			["Structure passing through the foramen ovale", "Mandibular division of the trigeminal nerve (V3), plus the lesser petrosal nerve and accessory meningeal artery"],
-			["Contents of the porta hepatis", "Portal triad: portal vein posterior, proper hepatic artery anteromedial and common bile duct anterolateral"],
-			["Arterial supply of the midgut", "Superior mesenteric artery; the foregut is supplied by the celiac trunk and the hindgut by the inferior mesenteric artery"],
-			["Nerve at risk during thyroidectomy", "Recurrent laryngeal nerve: hoarseness from vocal cord paralysis; the external branch of the superior laryngeal nerve affects pitch"],
-			["Relationship of the ureter to the uterine artery", "The ureter passes under the uterine artery about 2 cm lateral to the cervix, so it is at risk during hysterectomy"],
-			["Embryologic origin of the adrenal medulla", "Neural crest cells (chromaffin cells); the adrenal cortex derives from mesoderm"],
-			["Timing of neural tube closure", "By day 28 (fourth week); failure of the anterior neuropore causes anencephaly and of the posterior neuropore spina bifida"],
-			["Third pharyngeal pouch derivatives", "Inferior parathyroid glands and thymus"],
-			["Fourth pharyngeal pouch derivatives", "Superior parathyroid glands and the ultimobranchial body, which gives parafollicular C cells"]
-		]
-	},
-	{
 		title: "Public health sciences",
 		description: "Epidemiology, biostatistics, ethics and patient safety, from the Section II public health chapter.",
 		cards: [
@@ -489,17 +450,12 @@ var decks$1 = [
 			["SPIKES for breaking bad news", "Setting, Perception, Invitation, Knowledge, Emotions, Strategy"],
 			["Never event versus sentinel event", "A never event is identifiable, serious and usually preventable; a sentinel event is a never event that causes death, permanent harm or severe temporary harm"],
 			["Root cause analysis versus failure mode and effects analysis", "Root cause analysis is retrospective, after an event; failure mode and effects analysis is prospective, before a process is implemented"],
-			["Sensitivity and specificity versus predictive values", "Sensitivity and specificity are fixed properties of a test, while positive and negative predictive values vary with disease prevalence in the population tested"],
-			["Positive and negative predictive value", "PPV = TP/(TP + FP) and NPV = TN/(TN + FN); test efficiency = (TP + TN)/(TP + FN + FP + TN)"],
-			["Case-control studies", "Retrospective comparison of people with disease to those without, looking for differences in prior exposure; the measure is the odds ratio, and it can show association but not establish causality"],
-			["Cohort studies", "Compare people with an exposure to those without and follow for later disease, using incidence; the measure is relative risk, and they can be prospective or retrospective"],
-			["Lead-time bias", "Early detection is misinterpreted as longer survival when the disease course is unchanged, as with mammography; adjust by measuring back-end survival"],
-			["Confounding versus effect modification", "A confounder is related to both exposure and outcome and is not on the causal pathway, distorting the effect (no association after stratification); effect modification is a real difference in effect across strata"]
+			["Positive and negative predictive value", "PPV = TP/(TP + FP) and NPV = TN/(TN + FN); test efficiency = (TP + TN)/(TP + FN + FP + TN)"]
 		]
 	},
 	{
-		title: "Lab values & normal ranges",
-		description: "Every reference range from the study guide’s lab-values chapter, one card per test, in conventional and SI units.",
+		title: "Lab values — blood and serum",
+		description: "Serum chemistries and arterial blood gases from the study guide’s lab-values table, one card per test, in conventional and SI units.",
 		cards: [
 			["Normal serum ALT (GPT at 30 °C)", "10–40 U/L"],
 			["Normal serum alkaline phosphatase", "25–100 U/L"],
@@ -527,10 +483,13 @@ var decks$1 = [
 			["Normal serum globulins", "2.3–3.5 g/dL (23–35 g/L)"],
 			["Normal TSH, serum or plasma", "0.4–4.0 μU/mL (0.4–4.0 mIU/L)"],
 			["Normal serum BUN", "7–22 mg/dL (2.5–8.0 mmol/L)"],
-			["Normal serum uric acid", "3.0–8.2 mg/dL (0.18–0.48 mmol/L)"],
-			["Normal CSF cell count", "0–5/mm3 (0–5 x 10^6/L)"],
-			["Normal CSF glucose", "40–70 mg/dL (2.2–3.9 mmol/L)"],
-			["Normal CSF total protein", "< 40 mg/dL (< 0.40 g/L)"],
+			["Normal serum uric acid", "3.0–8.2 mg/dL (0.18–0.48 mmol/L)"]
+		]
+	},
+	{
+		title: "Lab values — hematologic",
+		description: "Cell counts, red cell indices, coagulation times and the ESR from the study guide’s hematologic table, in conventional and SI units.",
+		cards: [
 			["Normal erythrocyte count", "Male 4.3–5.9 million/mm3; female 3.5–5.5 million/mm3 (x 10^12/L)"],
 			["Normal erythrocyte sedimentation rate (Westergren)", "Male 0–15 mm/hr; female 0–20 mm/hr"],
 			["Normal hematocrit", "Male 41–53%; female 36–46% (0.41–0.53; 0.36–0.46)"],
@@ -549,7 +508,16 @@ var decks$1 = [
 			["Normal activated partial thromboplastin time (aPTT)", "25–40 sec"],
 			["Normal platelet count", "150,000–400,000/mm3 (150–400 x 10^9/L)"],
 			["Normal prothrombin time (PT)", "11–15 sec"],
-			["Normal reticulocyte count", "0.5–1.5% of RBCs (0.005–0.015)"],
+			["Normal reticulocyte count", "0.5–1.5% of RBCs (0.005–0.015)"]
+		]
+	},
+	{
+		title: "Lab values — CSF, urine and other",
+		description: "Cerebrospinal fluid, urine and body mass index reference values from the study guide’s tables, in conventional and SI units.",
+		cards: [
+			["Normal CSF cell count", "0–5/mm3 (0–5 x 10^6/L)"],
+			["Normal CSF glucose", "40–70 mg/dL (2.2–3.9 mmol/L)"],
+			["Normal CSF total protein", "< 40 mg/dL (< 0.40 g/L)"],
 			["Normal urine creatinine clearance", "Male 97–137 mL/min; female 88–128 mL/min"],
 			["Normal urine osmolality", "50–1200 mOsmol/kg H2O"],
 			["Normal 24-hour urine total protein", "< 150 mg/24 hr (< 0.15 g/24 hr)"],
@@ -586,7 +554,10 @@ var decks$1 = [
 			["Atrial fibrillation", "Irregularly irregular rhythm with no discrete P waves, usually from automatic foci near the pulmonary vein ostia; risk factors are hypertension, coronary disease, advanced age and atrial dilation, and stasis predisposes to thromboembolism"],
 			["Wolff-Parkinson-White syndrome", "Most common ventricular preexcitation syndrome: an accessory bundle of Kent bypasses the AV node, partially depolarizing the ventricles early to give a delta wave, wide QRS and short PR interval"],
 			["Aortic aneurysm", "Localized pathologic dilation of the aorta; thoracic aneurysms involve cystic medial degeneration and risk factors include hypertension, bicuspid aortic valve and Marfan syndrome, while abdominal or back pain suggests leaking, dissection or imminent rupture"],
-			["Pericarditis pain", "The pericardium is innervated by the phrenic nerve, so inflammation can refer pain to the neck, arms and one or both shoulders, often the left"]
+			["Pericarditis pain", "The pericardium is innervated by the phrenic nerve, so inflammation can refer pain to the neck, arms and one or both shoulders, often the left"],
+			["Starling equation", "Net filtration = (capillary pressure - interstitial pressure) - (oncotic pressure - interstitial oncotic pressure)"],
+			["Cardiac output and the Fick principle", "CO = heart rate x stroke volume; CO = oxygen consumption / arteriovenous oxygen difference"],
+			["Frank-Starling relationship", "Increasing preload (ventricular filling) increases stroke volume up to a point"]
 		]
 	},
 	{
@@ -619,7 +590,11 @@ var decks$1 = [
 			["Type 2 diabetes first-line drug", "Metformin improves insulin sensitivity and is first line; it causes GI upset and bloating and is not recommended in renal insufficiency"],
 			["Thionamides", "Propylthiouracil and methimazole block thyroid peroxidase; PTU also blocks 5′-deiodinase and is used in the first trimester, methimazole in the second and third; adverse effects include rash, agranulocytosis, aplastic anemia and hepatotoxicity"],
 			["Insulin preparations by duration", "Rapid acting with no lag: lispro, aspart, glulisine. Short acting: regular. Intermediate: NPH. Long acting: detemir, glargine. Very long acting: degludec"],
-			["Regular insulin indications", "Preferred intravenously for diabetic ketoacidosis, for hyperkalemia alongside glucose to prevent hypoglycemia, and for stress hyperglycemia"]
+			["Regular insulin indications", "Preferred intravenously for diabetic ketoacidosis, for hyperkalemia alongside glucose to prevent hypoglycemia, and for stress hyperglycemia"],
+			["Nerve at risk during thyroidectomy", "Recurrent laryngeal nerve: hoarseness from vocal cord paralysis; the external branch of the superior laryngeal nerve affects pitch"],
+			["Embryologic origin of the adrenal medulla", "Neural crest cells (chromaffin cells); the adrenal cortex derives from mesoderm"],
+			["Third pharyngeal pouch derivatives", "Inferior parathyroid glands and thymus"],
+			["Fourth pharyngeal pouch derivatives", "Superior parathyroid glands and the ultimobranchial body, which gives parafollicular C cells"]
 		]
 	},
 	{
@@ -653,7 +628,8 @@ var decks$1 = [
 			["Ondansetron", "5-HT3 antagonist acting centrally at the chemoreceptor trigger zone and peripherally on vagal stimulation, for chemotherapy, radiotherapy and postoperative nausea; causes headache, constipation, QT prolongation and serotonin syndrome"],
 			["Octreotide", "Somatostatin analog that inhibits gastric acid, pancreatic and intestinal secretion, gallbladder contraction and insulin and glucagon release; used for acromegaly, carcinoid syndrome, VIPoma and variceal bleeding"],
 			["Portal hypertension collaterals", "Raised portal pressure opens esophageal, gastric and rectal varices plus anterior abdominal wall collaterals (caput medusae); a transjugular intrahepatic portosystemic shunt relieves the pressure by shunting blood to the systemic circulation, bypassing the liver"],
-			["Pancreatic adenocarcinoma", "Very aggressive ductal tumor, often metastatic at presentation with about a 1-year average survival; tumors in the pancreatic head cause obstructive jaundice, and CA 19-9 is the associated marker"]
+			["Pancreatic adenocarcinoma", "Very aggressive ductal tumor, often metastatic at presentation with about a 1-year average survival; tumors in the pancreatic head cause obstructive jaundice, and CA 19-9 is the associated marker"],
+			["Contents of the porta hepatis", "Portal triad: portal vein posterior, proper hepatic artery anteromedial and common bile duct anterolateral"]
 		]
 	},
 	{
@@ -719,7 +695,8 @@ var decks$1 = [
 			["TNF-α inhibitors", "Etanercept is a decoy receptor, while adalimumab and infliximab are monoclonal antibodies; used in rheumatoid arthritis, inflammatory bowel disease, ankylosing spondylitis and psoriasis, and they predispose to infection including reactivation of latent TB"],
 			["Teriparatide", "Recombinant PTH analog that raises osteoblastic activity when given in pulses, growing more bone than antiresorptives; causes dizziness, tachycardia, transient hypercalcemia and muscle spasms"],
 			["Psoriasis biologics", "Ustekinumab targets IL-12/IL-23, while ixekizumab and secukinumab target IL-17, brodalumab the IL-17 receptor, and guselkumab, risankizumab and tildrakizumab IL-23"],
-			["Imiquimod", "Binds TLR-7 on macrophages, monocytes and dendritic cells to activate a topical antitumor immune response, used for anogenital warts and actinic keratosis; causes itching, burning and rash at the site"]
+			["Imiquimod", "Binds TLR-7 on macrophages, monocytes and dendritic cells to activate a topical antitumor immune response, used for anogenital warts and actinic keratosis; causes itching, burning and rash at the site"],
+			["Nerve injured by a fibular neck fracture", "Common fibular (peroneal) nerve: foot drop, loss of dorsiflexion and eversion, sensory loss over the dorsum of the foot"]
 		]
 	},
 	{
@@ -758,7 +735,9 @@ var decks$1 = [
 			["Gerstmann syndrome", "Dominant parietal cortex lesion causing agraphia, acalculia, finger agnosia and left-right disorientation"],
 			["Klüver-Bucy syndrome", "Bilateral amygdala lesions with disinhibition, hyperphagia, hypersexuality and hyperorality, seen in HSV-1 encephalitis"],
 			["Parinaud syndrome", "Dorsal midbrain lesion, often from a pineal gland tumor, with impaired upward gaze"],
-			["Epidural versus subdural hematoma", "Epidural: biconvex (lens-shaped) collection that does not cross suture lines. Subdural: crescent-shaped collection that crosses suture lines and can cause midline shift"]
+			["Epidural versus subdural hematoma", "Epidural: biconvex (lens-shaped) collection that does not cross suture lines. Subdural: crescent-shaped collection that crosses suture lines and can cause midline shift"],
+			["Main determinant of resting membrane potential", "Potassium permeability; the Na+/K+ ATPase maintains the gradients that set it"],
+			["Structure passing through the foramen ovale", "Mandibular division of the trigeminal nerve (V3), plus the lesser petrosal nerve and accessory meningeal artery"]
 		]
 	},
 	{
@@ -821,7 +800,14 @@ var decks$1 = [
 			["Loop diuretic adverse effects", "Ototoxicity, hypokalemia, hypomagnesemia, hypocalcemia, dehydration, sulfa allergy, metabolic alkalosis, interstitial nephritis and gout"],
 			["Potassium-sparing diuretics", "Spironolactone and eplerenone block aldosterone, while amiloride and triamterene block the collecting duct sodium channel; they cause hyperkalemia and metabolic acidosis, and spironolactone adds gynecomastia and antiandrogen effects"],
 			["Acetazolamide", "Carbonic anhydrase inhibitor acting in the proximal tubule, where bicarbonate reabsorption is blocked"],
-			["Wilms tumor", "Also called nephroblastoma: the most common renal malignancy of early childhood, at ages 2–4, with a large palpable unilateral flank mass, hematuria and possible hypertension, linked to WT1 or WT2 loss of function"]
+			["Wilms tumor", "Also called nephroblastoma: the most common renal malignancy of early childhood, at ages 2–4, with a large palpable unilateral flank mass, hematuria and possible hypertension, linked to WT1 or WT2 loss of function"],
+			["Determinants of GFR", "GFR = filtration coefficient (Kf) x net filtration pressure; angiotensin II constricts the efferent arteriole to preserve GFR"],
+			["Hormone that drives sodium reabsorption in the collecting duct", "Aldosterone: increases ENaC and basolateral Na+/K+ ATPase activity"],
+			["Site and receptor of ADH action", "Collecting duct V2 receptors: cAMP rises and aquaporin-2 inserts into the apical membrane"],
+			["Renal threshold for glucose", "About 200 mg/dL, with transport maximum around 375 mg/dL; glucose appears in urine above the threshold"],
+			["Main extracellular buffer", "Bicarbonate: pH = 6.1 + log([HCO3-] / (0.03 x PaCO2))"],
+			["Substance whose clearance measures GFR", "Inulin: freely filtered and neither secreted nor reabsorbed"],
+			["Substance whose clearance measures effective renal plasma flow", "PAH (para-aminohippurate): filtered and avidly secreted"]
 		]
 	},
 	{
@@ -847,7 +833,8 @@ var decks$1 = [
 			["Placenta accreta spectrum", "Abnormal trophoblast invasion into the uterine wall, from prior cesarean delivery or uterine surgery, placenta previa, older maternal age and multiparity; accreta, increta and percreta differ by depth of invasion"],
 			["Hydatidiform mole", "Cystic swelling of chorionic villi with trophoblast proliferation, presenting with vaginal bleeding, emesis, uterine enlargement beyond dates and pelvic pressure, with hCG-mediated hyperthyroidism, theca lutein cysts and hyperemesis gravidarum"],
 			["Progestins", "Bind progesterone receptors to limit endometrial growth and vascularization and thicken cervical mucus; used for contraception (pill, IUD, implant, depot), endometrial cancer and abnormal uterine bleeding"],
-			["Bartholin cyst", "Blockage of the Bartholin gland duct causes fluid accumulation and a cyst in the vulva, which may become an abscess"]
+			["Bartholin cyst", "Blockage of the Bartholin gland duct causes fluid accumulation and a cyst in the vulva, which may become an abscess"],
+			["Relationship of the ureter to the uterine artery", "The ureter passes under the uterine artery about 2 cm lateral to the cervix, so it is at risk during hysterectomy"]
 		]
 	},
 	{
@@ -872,7 +859,8 @@ var decks$1 = [
 			["Pleural effusion versus tension pneumothorax on exam", "Effusion: decreased breath sounds and dullness to percussion, with tracheal deviation away from the side if large. Tension pneumothorax: decreased breath sounds, hyperresonance and tracheal deviation away from the affected side"],
 			["Primary spontaneous pneumothorax", "Rupture of apical subpleural blebs or cysts, most often in tall, thin young males, with dyspnea, chest pain, decreased tactile fremitus, hyperresonance and diminished breath sounds on the affected side"],
 			["Silicosis", "Silica exposure in sandblasting, foundries and mines: macrophages releasing fibrogenic factors cause upper-lobe nodular fibrosis, with increased risk of TB, lung cancer, cor pulmonale and Caplan syndrome"],
-			["Coal workers’ pneumoconiosis and anthracosis", "Pneumoconioses cause upper-lobe nodular opacities on imaging, with anthracosis being an asymptomatic soot deposition common in urban dwellers"]
+			["Coal workers’ pneumoconiosis and anthracosis", "Pneumoconioses cause upper-lobe nodular opacities on imaging, with anthracosis being an asymptomatic soot deposition common in urban dwellers"],
+			["Rightward shift of the oxygen-hemoglobin dissociation curve", "Increased CO2, H+, temperature or 2,3-BPG, which lowers hemoglobin affinity for oxygen"]
 		]
 	}
 ];
@@ -1546,7 +1534,8 @@ var GUIDE = [
 			"Keep one hub for high-yield facts from every source.",
 			"After reading a topic, test it with cases, flashcards and questions.",
 			"Several days before the exam, return to what you have annotated."
-		]
+		],
+		provenance: "Adapted from “How to Use This Book,” the introduction to First Aid for the USMLE Step 1 2026. The deck-and-app framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "lab-values",
@@ -1884,7 +1873,8 @@ var GUIDE = [
 					]]
 				}]
 			}
-		]
+		],
+		provenance: "Adapted from the “Selected USMLE Laboratory Values” reference tables in First Aid for the USMLE Step 1 2026."
 	},
 	{
 		slug: "usmle-step-1-basics",
@@ -1990,7 +1980,7 @@ var GUIDE = [
 					{
 						kind: "callout",
 						title: "The lab window is in the exam",
-						text: "Hb, WBC, calcium, sodium and potassium are worth knowing: the Lab values & normal ranges deck covers those values."
+						text: "Hb, WBC, calcium, sodium and potassium are worth knowing: the three lab-values decks cover those values."
 					},
 					{
 						kind: "p",
@@ -2106,7 +2096,8 @@ var GUIDE = [
 			"Pathology and physiology carry the most weight; so do reproductive/endocrine and respiratory/renal.",
 			"Normal lab values are one click away on test day, but knowing them saves minutes.",
 			"Step 1 is pass/fail, and the estimated cut is around 60% correct."
-		]
+		],
+		provenance: "Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "learning-strategies",
@@ -2229,7 +2220,8 @@ var GUIDE = [
 			"Mix topics in a session; massed blocks feel better and retain worse.",
 			"Space reviews over days and weeks instead of cramming them.",
 			"Keep cards scarce and high yield; a curated deck beats a huge one."
-		]
+		],
+		provenance: "Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "timeline-for-study",
@@ -2327,7 +2319,8 @@ var GUIDE = [
 			"Build the plan backwards from the test date, with one catch-up day a week.",
 			"Simulate full-length exams early and let the feedback set your priorities.",
 			"In the last week: sleep, confirm logistics, review what you know."
-		]
+		],
+		provenance: "Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "study-materials",
@@ -2400,7 +2393,8 @@ var GUIDE = [
 			"Review every answer choice, not just the ones you missed.",
 			"Use AI for mnemonics, summaries and practice items — then verify.",
 			"Keep textbooks and syllabi for targeted gaps only."
-		]
+		],
+		provenance: "Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "test-taking-strategies",
@@ -2448,7 +2442,8 @@ var GUIDE = [
 			"Triage: easy, workable, impossible — and never leave a blank.",
 			"Go with your first hunch unless you know you are a good second-guesser.",
 			"Keep 20 minutes for marked questions."
-		]
+		],
+		provenance: "Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "clinical-vignettes",
@@ -2483,7 +2478,8 @@ var GUIDE = [
 			"Classic presentations, cardinal findings, no buzzwords.",
 			"Read the lead-in before the long stem when time is tight.",
 			"The question often asks about the disease after you have diagnosed it."
-		]
+		],
+		provenance: "Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "if-you-think-you-failed",
@@ -2521,7 +2517,8 @@ var GUIDE = [
 			"Four attempts total, at most three in 12 months.",
 			"A failing report tells you which content areas to target.",
 			"Keep your materials and your decks either way."
-		]
+		],
+		provenance: "Adapted from “Guide to Efficient Exam Preparation,” Section I of First Aid for the USMLE Step 1 2026. App-specific framing is Stepwise’s, not the book’s."
 	},
 	{
 		slug: "approaching-the-organ-systems",
