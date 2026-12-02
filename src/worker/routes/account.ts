@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { authMode, privateJson } from '../auth'
 import { mapSession, now, streakFrom } from '../db'
 import type { AppContext } from '../env'
-import { clearUser, seedUser, syncStarterDecks } from '../seed'
+import { clearUser, seedUser, syncStarterDecks } from '../starter-sync'
 import type { Me, Stats } from '../../shared/types'
 
 export const account = new Hono<AppContext>()
@@ -24,9 +24,15 @@ account.get('/me', async (c) => {
     row = { seeded_at: now() }
   }
   // Edited starter content reaches an existing library here, on load, without
-  // resetting anything: only decks whose cards changed are rewritten, and the
-  // cards keep their ids so mastery and due dates survive.
-  await syncStarterDecks(db, user.sub)
+  // resetting anything: only decks whose content changed are rewritten, and the
+  // cards keep their ids so mastery and due dates survive. A failed refresh must
+  // not lock a learner out of the app — the fingerprint stays stale, so the next
+  // load tries again.
+  try {
+    await syncStarterDecks(db, user.sub)
+  } catch (error) {
+    console.error('[stepwise] starter content refresh failed', error)
+  }
   const mode = authMode(c.env, c.req.raw)
   const body: Me = {
     user: { sub: user.sub, name: user.name, email: user.email, picture: user.picture },
