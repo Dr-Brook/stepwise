@@ -16,6 +16,8 @@ export const SCHEMA = [
     owner_sub VARCHAR(191) NOT NULL,
     title VARCHAR(120) NOT NULL,
     description TEXT NULL,
+    seed_key VARCHAR(120) NULL,
+    seed_hash VARCHAR(32) NULL,
     section VARCHAR(120) NULL,
     chapter VARCHAR(120) NULL,
     topic VARCHAR(120) NULL,
@@ -32,6 +34,7 @@ export const SCHEMA = [
     term TEXT NOT NULL,
     definition TEXT NOT NULL,
     image_key VARCHAR(255) NULL,
+    seed_key VARCHAR(300) NULL,
     position INT NOT NULL DEFAULT 0,
     created_at BIGINT NOT NULL,
     KEY cards_deck (owner_sub, deck_id, position)

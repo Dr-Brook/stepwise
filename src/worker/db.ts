@@ -5,7 +5,7 @@ import type { AppContext } from './env'
 // Schema lives with the Worker: D1 has no migration tool on Freebuff Sites, so
 // tables are created on the first request of each isolate. Add new statements
 // at the end; never edit existing ones in place once deployed.
-const SCHEMA = [
+export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
     owner_sub TEXT PRIMARY KEY,
     seeded_at INTEGER,
@@ -67,10 +67,16 @@ const SCHEMA = [
 
 // Additive migrations. D1 has no migration tool here and every isolate reruns
 // this on its first request, so a column that already exists is not an error.
-const COLUMNS = [
+export const COLUMNS = [
   `ALTER TABLE decks ADD COLUMN section TEXT`,
   `ALTER TABLE decks ADD COLUMN chapter TEXT`,
   `ALTER TABLE decks ADD COLUMN topic TEXT`,
+  // Which starter deck a row came from, and the fingerprint it was seeded at, so
+  // an existing library can take a content change in place instead of being
+  // reseeded from scratch. Cards use seed_key to keep their id (and progress).
+  `ALTER TABLE decks ADD COLUMN seed_key TEXT`,
+  `ALTER TABLE decks ADD COLUMN seed_hash TEXT`,
+  `ALTER TABLE cards ADD COLUMN seed_key TEXT`,
 ]
 
 const ready = new WeakMap<D1Database, Promise<void>>()

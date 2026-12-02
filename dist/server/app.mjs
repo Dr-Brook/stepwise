@@ -864,15 +864,26 @@ var decks$1 = [
 		]
 	}
 ];
+function fingerprint(text) {
+	let h = 2166136261;
+	for (let i = 0; i < text.length; i++) {
+		h ^= text.charCodeAt(i);
+		h = Math.imul(h, 16777619);
+	}
+	return (h >>> 0).toString(36);
+}
+var deckHash = (deck) => fingerprint(deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join(""));
+var STARTER_BY_TITLE = new Map(decks$1.map((deck) => [deck.title, deck]));
+var STARTER_HASH = new Map(decks$1.map((deck) => [deck.title, deckHash(deck)]));
 async function seedUser(db, owner) {
 	const t = Date.now();
 	const statements = [];
 	decks$1.forEach((deck, di) => {
 		const deckId = id();
 		const createdAt = t - (decks$1.length - di) * 6e4;
-		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), createdAt, createdAt));
+		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, STARTER_HASH.get(deck.title) ?? "", createdAt, createdAt));
 		deck.cards.forEach(([term, definition], ci) => {
-			statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, ci, createdAt + ci));
+			statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, ci, term, createdAt + ci));
 		});
 	});
 	statements.push(db.prepare(`UPDATE users SET seeded_at = ? WHERE owner_sub = ?`).bind(t, owner));
@@ -886,6 +897,58 @@ async function clearUser(db, owner) {
 		"decks"
 	].map((table) => db.prepare(`DELETE FROM ${table} WHERE owner_sub = ?`).bind(owner)));
 	await db.prepare(`UPDATE users SET seeded_at = NULL WHERE owner_sub = ?`).bind(owner).run();
+}
+var syncing = /* @__PURE__ */ new Map();
+/**
+* Brings an account's starter decks up to the content they were shipped with,
+* touching only the decks whose cards actually changed. Decks the learner made,
+* imported or renamed away from a starter title are left alone, and so is a
+* starter deck they deleted. Progress is kept: matching cards keep their ids.
+*/
+function syncStarterDecks(db, owner) {
+	const running = syncing.get(owner);
+	if (running) return running;
+	const task = syncDecks(db, owner).finally(() => syncing.delete(owner));
+	syncing.set(owner, task);
+	return task;
+}
+async function syncDecks(db, owner) {
+	const rows = await db.prepare(`SELECT id, title, seed_key, seed_hash FROM decks WHERE owner_sub = ?`).bind(owner).all();
+	for (const row of rows.results) {
+		const seed = STARTER_BY_TITLE.get(row.seed_key ?? row.title);
+		if (!seed) continue;
+		if (row.seed_key === seed.title && row.seed_hash === STARTER_HASH.get(seed.title)) continue;
+		await syncDeck(db, owner, row.id, seed);
+	}
+}
+async function syncDeck(db, owner, deckId, seed) {
+	const t = Date.now();
+	const existing = (await db.prepare(`SELECT id, term, seed_key FROM cards WHERE owner_sub = ? AND deck_id = ?`).bind(owner, deckId).all()).results;
+	const keyed = new Map(existing.filter((card) => card.seed_key).map((card) => [card.seed_key, card]));
+	const unknown = existing.filter((card) => !card.seed_key);
+	const prompts = new Set(seed.cards.map(([term]) => term));
+	const used = /* @__PURE__ */ new Set();
+	const statements = [];
+	seed.cards.forEach(([term, definition], index) => {
+		let row = keyed.get(term);
+		if (!row) {
+			const at = unknown.findIndex((card) => card.term === term);
+			if (at >= 0) row = unknown.splice(at, 1)[0];
+		}
+		if (row) {
+			used.add(row.id);
+			statements.push(db.prepare(`UPDATE cards SET term = ?, definition = ?, position = ?, seed_key = ? WHERE owner_sub = ? AND id = ?`).bind(term, definition, index, term, owner, row.id));
+		} else statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, index, term, t + index));
+	});
+	for (const row of existing) {
+		if (used.has(row.id)) continue;
+		if (!(row.seed_key ? !prompts.has(row.seed_key) : prompts.has(row.term))) continue;
+		statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, row.id));
+		statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, row.id));
+	}
+	const filing = FILING[seed.title];
+	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, STARTER_HASH.get(seed.title) ?? "", filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deckId));
+	for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
 }
 //#endregion
 //#region src/worker/routes/account.ts
@@ -903,6 +966,7 @@ account.get("/me", async (c) => {
 		await seedUser(db, user.sub);
 		row = { seeded_at: now() };
 	}
+	await syncStarterDecks(db, user.sub);
 	const mode = authMode(c.env, c.req.raw);
 	return privateJson(c, {
 		user: {
@@ -2999,6 +3063,8 @@ var SCHEMA = [
     owner_sub VARCHAR(191) NOT NULL,
     title VARCHAR(120) NOT NULL,
     description TEXT NULL,
+    seed_key VARCHAR(120) NULL,
+    seed_hash VARCHAR(32) NULL,
     section VARCHAR(120) NULL,
     chapter VARCHAR(120) NULL,
     topic VARCHAR(120) NULL,
@@ -3015,6 +3081,7 @@ var SCHEMA = [
     term TEXT NOT NULL,
     definition TEXT NOT NULL,
     image_key VARCHAR(255) NULL,
+    seed_key VARCHAR(300) NULL,
     position INT NOT NULL DEFAULT 0,
     created_at BIGINT NOT NULL,
     KEY cards_deck (owner_sub, deck_id, position)
