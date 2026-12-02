@@ -58,6 +58,7 @@ export function parseBackup(input: unknown): LibraryBackup {
       hue: count(deck.hue) || 250,
       createdAt: count(deck.createdAt),
       updatedAt: count(deck.updatedAt),
+      lastAccessedAt: optionalCount(deck.lastAccessedAt),
       lastStudiedAt: optionalCount(deck.lastStudiedAt),
     })),
     cards: cards.map((card, index) => ({
@@ -156,6 +157,7 @@ transfer.get('/export', async (c) => {
       hue: count(row.hue),
       createdAt: count(row.created_at),
       updatedAt: count(row.updated_at),
+      lastAccessedAt: optionalCount(row.last_accessed_at),
       lastStudiedAt: optionalCount(row.last_studied_at),
     })),
     cards,
@@ -206,9 +208,9 @@ transfer.post('/import', async (c) => {
     statements.push(
       db
         .prepare(
-          `INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, last_studied_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, last_studied_at, last_accessed_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(deckId, owner, deck.title, deck.description, deck.section, deck.chapter, deck.topic, deck.hue, deck.lastStudiedAt, deck.createdAt || t + index, deck.updatedAt || deck.createdAt || t + index),
+        .bind(deckId, owner, deck.title, deck.description, deck.section, deck.chapter, deck.topic, deck.hue, deck.lastStudiedAt, deck.lastAccessedAt ?? deck.lastStudiedAt, deck.createdAt || t + index, deck.updatedAt || deck.createdAt || t + index),
     )
   })
 

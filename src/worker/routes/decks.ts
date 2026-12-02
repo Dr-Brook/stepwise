@@ -66,6 +66,17 @@ decks.get('/:id', async (c) => {
   })
 })
 
+// The library's "Next up" card continues the last deck opened, not merely the
+// first one with cards due. The deck and study screens record this on mount.
+decks.post('/:id/access', async (c) => {
+  const result = await c.get('db')
+    .prepare(`UPDATE decks SET last_accessed_at = ? WHERE owner_sub = ? AND id = ?`)
+    .bind(now(), c.get('user').sub, c.req.param('id'))
+    .run()
+  if (!result.meta.changes) return c.json({ error: 'Not found.' }, 404)
+  return privateJson(c, { ok: true })
+})
+
 decks.patch('/:id', async (c) => {
   const db = c.get('db')
   const owner = c.get('user').sub
@@ -258,7 +269,7 @@ decks.post('/:id/sessions', async (c) => {
       .prepare(`INSERT INTO sessions (id, owner_sub, deck_id, mode, score, total, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(sessionId, owner, deckId, input.mode, score, total, Math.max(0, Math.round(Number(input.durationMs) || 0)), t),
   )
-  statements.push(db.prepare(`UPDATE decks SET last_studied_at = ?, updated_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, t, owner, deckId))
+  statements.push(db.prepare(`UPDATE decks SET last_studied_at = ?, last_accessed_at = ?, updated_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, t, t, owner, deckId))
   for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40))
   return privateJson(c, { session: { id: sessionId, score, total, accuracy: total ? Math.round((score / total) * 100) : 0 } }, 201)
 })

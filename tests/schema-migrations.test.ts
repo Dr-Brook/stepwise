@@ -14,7 +14,7 @@ const pairs = (list: string[]) =>
 // the old shape and the routes fail at runtime — which is exactly what happened
 // when the starter-deck gate shipped.
 test('every column added after a deployment is added on both targets', () => {
-  const shared = pairs(COLUMNS).filter((pair) => pair.includes('.seed_'))
-  expect(shared).toEqual(['decks.seed_key', 'decks.seed_hash', 'cards.seed_key'])
+  const shared = pairs(COLUMNS).filter((pair) => pair.includes('.seed_') || pair === 'decks.last_accessed_at')
+  expect(shared).toEqual(['decks.seed_key', 'decks.seed_hash', 'cards.seed_key', 'decks.last_accessed_at'])
   expect(pairs(MIGRATIONS)).toEqual(shared)
 })

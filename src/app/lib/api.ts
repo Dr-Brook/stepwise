@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 
 import type { Card, Deck, Me, Session, SessionResult, Stats, StudyMode, TutorMessage, TutorReply } from '../../shared/types'
 
@@ -40,12 +41,26 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/me'), retry: false, staleTime: 60_000 })
 export const useDecks = () => useQuery({ queryKey: ['decks'], queryFn: () => api<{ items: Deck[] }>('/decks') })
-export const useDeck = (id: string | undefined) =>
-  useQuery({
+/**
+ * Loads a deck and records that it is the last one opened. The write is best
+ * effort: a failed access ping must never block the study screen.
+ */
+export function useDeck(id: string | undefined) {
+  const client = useQueryClient()
+  useEffect(() => {
+    if (!id) return
+    void api(`/decks/${id}/access`, { method: 'POST' })
+      .then(() => client.invalidateQueries({ queryKey: ['decks'] }))
+      .catch(() => {
+        /* Access tracking is not worth an error on the study screen. */
+      })
+  }, [id, client])
+  return useQuery({
     queryKey: ['deck', id],
     queryFn: () => api<{ deck: Deck; cards: Card[]; sessions: Session[] }>(`/decks/${id}`),
     enabled: Boolean(id),
   })
+}
 export const useStats = () => useQuery({ queryKey: ['stats'], queryFn: () => api<Stats>('/stats') })
 
 export function useInvalidate() {
