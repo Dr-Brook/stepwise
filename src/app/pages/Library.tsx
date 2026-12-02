@@ -2,13 +2,18 @@ import { ArrowRight, BookOpen, Compass, FileUp, Plus } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 
-import { DeckCard } from '../components/DeckCard'
+import { DeckRow } from '../components/DeckCard'
 import { ImportAnkiDialog } from '../components/ImportAnki'
-import { Button, Dialog, EmptyState, Field, Input, Skeleton, Textarea, useFieldId, useToast } from '../components/ui'
+import { Button, buttonClass, Dialog, EmptyState, Field, Input, Skeleton, Textarea, useFieldId, useToast } from '../components/ui'
+import { parseCards } from '../lib/cards'
 import { api, useApiMutation, useDecks, useMe } from '../lib/api'
 import { TRACK, type Deck } from '../../shared/types'
 
 const SECTIONS = ['Section I', 'Section II', 'Section III', 'AnKing', 'Your own']
+
+function today() {
+  return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+}
 
 export function Library() {
   const { data: me } = useMe()
@@ -24,14 +29,14 @@ export function Library() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-5 border-b border-line pb-6">
         <div>
-          <p className="text-[11.5px] font-semibold uppercase tracking-[0.14em] text-accent">{TRACK}</p>
-          <h1 className="mt-1 text-[26px] font-bold tracking-[-0.02em]">
+          <p className="text-[12px] font-medium text-muted">{today()}</p>
+          <h1 className="mt-1 font-serif text-[34px] font-semibold leading-[1.05] sm:text-[40px]">
             {hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}
             {first ? `, ${first}` : ''}
           </h1>
-          <p className="mt-1 text-[14.5px] text-muted">{due > 0 ? `${due} ${due === 1 ? 'card is' : 'cards are'} due for review` : 'Nothing due. A good day to learn something new.'}</p>
+          <p className="mt-2 text-[14px] text-muted">{due > 0 ? `${due} ${due === 1 ? 'card is' : 'cards are'} due for review.` : 'Nothing due. A good day to learn something new.'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setImporting(true)}>
@@ -43,69 +48,79 @@ export function Library() {
             New deck
           </Button>
         </div>
-      </div>
-
-      <Link to="/guide" className="group mt-6 flex items-center gap-3.5 rounded-card bg-surface p-4 shadow-card transition-transform hover:-translate-y-0.5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-[14px] bg-accent-soft text-accent">
-          <Compass className="size-[18px]" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[14px] font-semibold">How to study for {TRACK}</span>
-          <span className="mt-0.5 block text-[13px] leading-snug text-muted">The method in five short parts: start early, annotate, test, prime, review.</span>
-        </span>
-        <ArrowRight className="size-4 shrink-0 text-faint transition-transform group-hover:translate-x-0.5" />
-      </Link>
+      </header>
 
       {next && (
-        <Link
-          to={`/decks/${next.id}/learn`}
-          className="group mt-8 flex items-center gap-5 rounded-card bg-fg p-5 text-white shadow-float transition-transform hover:-translate-y-0.5 sm:p-6"
-        >
-          <span className="grid size-14 shrink-0 place-items-center rounded-[18px] text-[20px] font-bold" style={{ background: `linear-gradient(135deg, hsl(${next.hue} 70% 60%), hsl(${next.hue + 30} 70% 48%))` }}>
-            {next.title[0]?.toUpperCase()}
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13px] text-white/60">{next.dueCount > 0 ? 'Continue where you left off' : 'Keep it fresh'}</span>
-            <span className="mt-0.5 block truncate text-[18px] font-semibold">{next.title}</span>
-            <span className="mt-0.5 block text-[13px] text-white/60">
-              {next.dueCount > 0 ? `${next.dueCount} cards due` : `${next.cardCount} cards`}, about {Math.max(2, Math.ceil((next.dueCount || next.cardCount) / 5))} minutes
-            </span>
-          </span>
-          <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-white text-fg transition-transform group-hover:translate-x-0.5">
-            <ArrowRight className="size-4" />
-          </span>
-        </Link>
+        <section className="mt-6 grid border border-line bg-surface sm:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="p-5 sm:p-6">
+            <p className="text-[11.5px] font-semibold text-muted">{next.dueCount > 0 ? 'Next up' : 'Keep it fresh'}</p>
+            <h2 className="mt-1 font-serif text-[26px] font-semibold leading-tight">{next.title}</h2>
+            <p className="mt-1.5 text-[13.5px] text-muted">
+              {next.dueCount > 0 ? `${next.dueCount} cards due` : `${next.cardCount} cards`} · about {Math.max(2, Math.ceil((next.dueCount || next.cardCount) / 5))} minutes
+            </p>
+            <Link
+              to={`/decks/${next.id}/learn`}
+              className={buttonClass({ variant: 'primary', className: 'mt-5' })}
+            >
+              Start session
+              <ArrowRight className="size-4" />
+            </Link>
+          </div>
+          <div className="flex items-end justify-between gap-6 border-t border-line px-5 py-4 sm:min-w-[220px] sm:flex-col sm:items-start sm:justify-end sm:border-l sm:border-t-0 sm:px-7 sm:py-6">
+            <div>
+              <p className="highlight inline-block font-serif text-[52px] font-semibold leading-none tabular-nums">{due}</p>
+              <p className="mt-1 text-[11.5px] font-medium text-muted">cards due today</p>
+            </div>
+            <p className="text-[11.5px] leading-relaxed text-faint sm:max-w-[150px]">{due > 0 ? 'Spacing works best in short, regular sessions.' : 'All caught up.'}</p>
+          </div>
+        </section>
       )}
 
+      <Link to="/guide" className="group mt-3 flex items-center gap-2.5 border-b border-line py-3 text-[13.5px]">
+        <Compass className="size-4 shrink-0 text-accent" />
+        <span className="font-semibold">How to study for {TRACK}</span>
+        <span className="hidden text-muted md:inline">Start early, annotate, test, prime, review.</span>
+        <ArrowRight className="ml-auto size-4 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-fg" />
+      </Link>
+
       {groups.map((group) => (
-        <section key={group.section}>
-          <h2 className="mt-10 flex items-baseline gap-2 text-[14px] font-semibold text-muted">
-            {group.section}
-            <span className="text-[12px] font-normal text-faint">{group.decks.length} {group.decks.length === 1 ? 'deck' : 'decks'}</span>
-          </h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {group.decks.map((d, i) => (
-              <DeckCard key={d.id} deck={d} index={i} />
+        <section key={group.section} className="mt-8">
+          <div className="flex items-baseline justify-between border-b-[1.5px] border-fg pb-1.5">
+            <h2 className="font-serif text-[20px] font-semibold">{group.section}</h2>
+            <span className="text-[11.5px] tabular-nums text-muted">
+              {group.decks.length} {group.decks.length === 1 ? 'deck' : 'decks'}
+            </span>
+          </div>
+          <div>
+            {group.decks.map((d) => (
+              <DeckRow key={d.id} deck={d} />
             ))}
           </div>
         </section>
       ))}
+
       {isLoading && (
-        <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[168px] rounded-card" />)}
+        <div className="mt-8 flex flex-col gap-2 border-t border-line pt-3">
+          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[54px]" />)}
         </div>
       )}
+
       {!isLoading && (
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className="mt-3 flex h-[76px] w-full flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-line-strong text-muted transition-colors hover:border-accent hover:text-accent"
+          className="mt-6 flex h-12 w-full items-center justify-center gap-2 border border-dashed border-line-strong text-[13.5px] font-semibold text-muted transition-colors hover:border-fg hover:text-fg"
         >
-          <Plus className="size-5" />
-          <span className="text-[14px] font-medium">New deck</span>
+          <Plus className="size-4" />
+          New deck
         </button>
       )}
-      {data && decks.length === 0 && <EmptyState icon={<BookOpen />} title="Your library is empty" description="Create a deck and add a few cards to get started." />}
+
+      {data && decks.length === 0 && (
+        <div className="mt-8">
+          <EmptyState icon={<BookOpen />} title="Your library is empty" description="Create a deck and add a few cards to get started." />
+        </div>
+      )}
 
       <NewDeckDialog open={creating} onClose={() => setCreating(false)} />
       <ImportAnkiDialog open={importing} onClose={() => setImporting(false)} />
@@ -120,18 +135,6 @@ function FieldInput(props: React.ComponentPropsWithoutRef<typeof Input>) {
 function FieldTextarea(props: React.ComponentPropsWithoutRef<typeof Textarea>) {
   const id = useFieldId()
   return <Textarea id={id} {...props} />
-}
-
-export function parseCards(text: string) {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [term, ...rest] = line.split(/\s+[-–—:]\s+|\t/)
-      return { term: term.trim(), definition: rest.join(' ').trim() }
-    })
-    .filter((c) => c.term && c.definition)
 }
 
 export function NewDeckDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

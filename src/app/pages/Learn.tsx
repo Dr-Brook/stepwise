@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { StudyFrame } from '../components/Shell'
-import { Summary, shuffle } from '../components/Summary'
+import { Summary } from '../components/Summary'
+import { shuffle } from '../lib/random'
 import { Button, Spinner } from '../components/ui'
 import { useDeck } from '../lib/api'
 import { cx } from '../lib/cx'
@@ -106,13 +107,13 @@ export function Learn() {
         <>
           {question && (
             <motion.div key={question.card.id + index} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }} className="flex flex-1 flex-col">
-              <div className="flex min-h-[196px] flex-col items-center justify-center rounded-[28px] bg-surface p-6 shadow-float sm:min-h-[260px] sm:p-8">
-                <span className="text-[12.5px] font-medium text-faint">
+              <div className="flex min-h-[196px] flex-col items-center justify-center border border-line border-t-[3px] border-t-accent bg-surface p-6 sm:min-h-[260px] sm:p-8">
+                <span className="text-[11px] font-semibold tabular-nums text-muted">
                   {index + 1} of {questions.length}
                 </span>
-                {question.card.hasImage && <img src={`/api/decks/${data.deck.id}/cards/${question.card.id}/image`} alt="" className="mt-4 max-h-[140px] rounded-[16px] object-cover" />}
-                <p className="mt-4 text-balance text-center text-[27px] font-bold leading-tight tracking-tight sm:text-[38px]">{question.card.term}</p>
-                <p className="mt-3 text-[14px] text-muted">Choose the definition</p>
+                {question.card.hasImage && <img src={`/api/decks/${data.deck.id}/cards/${question.card.id}/image`} alt="" className="mt-4 max-h-[140px] rounded-[3px] border border-line object-cover" />}
+                <p className="mt-4 text-balance text-center font-serif text-[30px] font-semibold leading-[1.12] sm:text-[42px]">{question.card.term}</p>
+                <p className="mt-3 text-[12.5px] text-muted">Choose the definition</p>
               </div>
               <div className="mt-3.5 grid gap-2 sm:mt-4 sm:gap-2.5 sm:grid-cols-2">
                 {question.options.map((option, i) => {
@@ -126,17 +127,17 @@ export function Learn() {
                       onClick={() => pick(i)}
                       disabled={picked !== null}
                       className={cx(
-                        'flex min-h-[64px] items-center gap-2.5 rounded-[18px] border-2 bg-surface px-3.5 py-2.5 text-left text-[14.5px] leading-snug shadow-card transition-[border-color,background-color,transform,opacity] duration-200 sm:min-h-[72px] sm:gap-3 sm:px-4 sm:py-3 sm:text-[15px]',
-                        state === 'idle' && 'border-transparent hover:border-accent/50 hover:bg-accent-soft/40 active:scale-[0.99]',
+                        'flex min-h-[64px] items-center gap-3 rounded-[4px] border bg-surface px-3.5 py-2.5 text-left text-[14px] leading-snug transition-[border-color,background-color,opacity] duration-150 sm:min-h-[70px] sm:px-4 sm:py-3 sm:text-[14.5px]',
+                        state === 'idle' && 'border-line hover:border-fg hover:bg-surface-2/50',
                         state === 'correct' && 'border-success bg-success-soft',
                         state === 'wrong' && 'border-danger bg-danger-soft',
-                        state === 'dim' && 'border-transparent opacity-50',
+                        state === 'dim' && 'border-line opacity-45',
                       )}
                     >
                       <span
                         className={cx(
-                          'grid size-7 shrink-0 place-items-center rounded-[9px] text-[12.5px] font-semibold',
-                          state === 'correct' ? 'bg-success text-white' : state === 'wrong' ? 'bg-danger text-white' : 'bg-surface-2 text-muted',
+                          'grid size-7 shrink-0 place-items-center rounded-[2px] border text-[12px] font-semibold',
+                          state === 'correct' ? 'border-success bg-success text-white' : state === 'wrong' ? 'border-danger bg-danger text-white' : 'border-line-strong bg-surface text-muted',
                         )}
                       >
                         {state === 'correct' ? <Check className="size-4" /> : state === 'wrong' ? <X className="size-4" /> : i + 1}
@@ -156,12 +157,12 @@ export function Learn() {
                 })}
               </div>
               {picked !== null && (
-                <div className="mt-3 rounded-[20px] bg-surface p-4 shadow-card sm:p-5">
+                <div className={cx('mt-3 border border-line border-l-[3px] bg-surface p-4 sm:p-5', picked === question.answer ? 'border-l-success' : 'border-l-danger')}>
                   <div className="flex items-center gap-2.5">
-                    <span className={cx('grid size-6 shrink-0 place-items-center rounded-full text-white', picked === question.answer ? 'bg-success' : 'bg-danger')}>
+                    <span className={cx('grid size-6 shrink-0 place-items-center rounded-[2px] text-white', picked === question.answer ? 'bg-success' : 'bg-danger')}>
                       {picked === question.answer ? <Check className="size-3.5" /> : <X className="size-3.5" />}
                     </span>
-                    <p className="text-[14.5px] font-semibold">{picked === question.answer ? 'Correct' : `Not quite — the answer is ${question.card.term}`}</p>
+                    <p className="font-serif text-[18px] font-semibold leading-tight">{picked === question.answer ? 'Correct' : `Not quite — the answer is ${question.card.term}`}</p>
                   </div>
                   <p className="mt-2.5 text-[14px] leading-relaxed text-muted">
                     <span className="font-semibold text-fg">{question.card.term}</span> — {question.card.definition}
@@ -185,7 +186,7 @@ export function Learn() {
                   </Button>
                 </div>
               )}
-              <p className="mt-4 text-center text-[12.5px] text-faint">{picked === null ? 'Press 1 to 4 to answer' : 'Press Enter to continue'}</p>
+              <p className="mt-4 text-center text-[11.5px] text-faint">{picked === null ? 'Press 1 to 4 to answer' : 'Press Enter to continue'}</p>
             </motion.div>
           )}
         </>

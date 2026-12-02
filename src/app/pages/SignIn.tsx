@@ -1,11 +1,10 @@
-import { useState, type ComponentPropsWithoutRef } from 'react'
+import { useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { motion } from 'motion/react'
 import { ArrowRight, Database } from 'lucide-react'
 
 import { Logo } from '../components/Shell'
-import { Button, Field, Input, useFieldId } from '../components/ui'
+import { Button, buttonClass, Field, Input, useFieldId } from '../components/ui'
 import { ApiError, api } from '../lib/api'
 import { BRAND, TRACK } from '../../shared/types'
 
@@ -21,6 +20,54 @@ export function SignIn() {
 function FieldInput(props: ComponentPropsWithoutRef<typeof Input>) {
   const id = useFieldId()
   return <Input id={id} {...props} />
+}
+
+function SpecimenCard() {
+  return (
+    <div className="relative mt-10 hidden w-full max-w-[380px] border border-line bg-surface p-6 shadow-float sm:block">
+      <span className="absolute -top-2.5 left-5 bg-mark px-2 py-0.5 text-[10.5px] font-bold text-fg">Sample card</span>
+      <div className="flex items-center justify-between border-b border-line pb-2 text-[10.5px] font-semibold text-muted">
+        <span>Pharmacology</span>
+        <span className="tabular-nums">12 / 16</span>
+      </div>
+      <p className="mt-5 font-serif text-[25px] font-semibold leading-tight">Loop diuretics</p>
+      <p className="mt-2 text-[13.5px] leading-relaxed text-muted">Inhibit NKCC2 in the thick ascending limb of the loop of Henle.</p>
+      <div className="mt-5 flex items-center justify-between border-t border-line pt-3 text-[11.5px]">
+        <span className="text-faint">Spaced review</span>
+        <span className="font-semibold text-success">Mastered</span>
+      </div>
+    </div>
+  )
+}
+
+function AuthFrame({ children, panel }: { children: ReactNode; panel: ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col lg:grid lg:grid-cols-[1.05fr_0.95fr]">
+      <header className="border-b border-line px-5 py-4 sm:px-8 lg:hidden">
+        <Logo />
+      </header>
+      <div className="order-2 flex flex-col px-5 py-8 sm:px-8 lg:order-1 lg:px-14 lg:py-9">
+        <header className="hidden lg:block">
+          <Logo />
+        </header>
+        <div className="flex flex-1 flex-col justify-center py-4 lg:py-14">{children}</div>
+      </div>
+      <div className="order-1 border-b border-line bg-surface px-5 py-8 sm:px-8 lg:order-2 lg:border-b-0 lg:border-l lg:px-14 lg:py-10">
+        <div className="w-full max-w-[400px] lg:mx-auto">{panel}</div>
+      </div>
+    </div>
+  )
+}
+
+function Intro({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <>
+      <p className="text-[12px] font-semibold text-muted">{TRACK}</p>
+      <h1 className="mt-2 max-w-[560px] font-serif text-[40px] font-semibold leading-[1.05] sm:text-[50px]">{title}</h1>
+      <p className="mt-4 max-w-[460px] text-[15px] leading-relaxed text-muted">{children}</p>
+      <SpecimenCard />
+    </>
+  )
 }
 
 function PasswordSignIn() {
@@ -40,120 +87,106 @@ function PasswordSignIn() {
   const message = signIn.error instanceof ApiError ? signIn.error.message : signIn.error ? 'Could not sign in.' : null
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="mx-auto flex h-16 w-full max-w-[1120px] items-center px-5 sm:px-8">
-        <Logo />
-      </header>
-      <main className="mx-auto grid w-full max-w-[420px] flex-1 content-center gap-7 px-5 pb-24">
-        <div>
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">{TRACK}</p>
-          <h1 className="mt-3 text-balance text-[34px] font-bold leading-[1.08] tracking-[-0.03em]">
-            {registering ? `Create your ${BRAND} account` : `Sign in to ${BRAND}`}
-          </h1>
-          <p className="mt-3 text-[14px] leading-relaxed text-muted">
+    <AuthFrame
+      panel={
+        <>
+          <p className="text-[11.5px] font-semibold text-muted">{registering ? 'New account' : 'Account'}</p>
+          <h2 className="mt-1 font-serif text-[28px] font-semibold leading-tight">{registering ? `Create your ${BRAND} account` : `Sign in to ${BRAND}`}</h2>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
             {registering ? 'Your decks and progress are stored on this server.' : 'Your decks, progress and streak stay on this server.'}
           </p>
-        </div>
 
-        <form
-          className="grid gap-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            signIn.mutate()
-          }}
-        >
-          {registering && (
-            <Field label="Name">
-              <FieldInput value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Optional" />
+          <form
+            className="mt-6 grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              signIn.mutate()
+            }}
+          >
+            {registering && (
+              <Field label="Name">
+                <FieldInput value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Optional" />
+              </Field>
+            )}
+            <Field label="Email">
+              <FieldInput type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" />
             </Field>
-          )}
-          <Field label="Email">
-            <FieldInput type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com" />
-          </Field>
-          <Field label="Password" hint={registering ? 'At least 8 characters.' : undefined}>
-            <FieldInput
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={registering ? 'new-password' : 'current-password'}
-            />
-          </Field>
-          {message && <p className="text-[13px] text-danger">{message}</p>}
-          <Button type="submit" variant="primary" loading={signIn.isPending}>
-            {registering ? 'Create account' : 'Sign in'}
-            <ArrowRight className="size-4" />
-          </Button>
-        </form>
+            <Field label="Password" hint={registering ? 'At least 8 characters.' : undefined}>
+              <FieldInput
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={registering ? 'new-password' : 'current-password'}
+              />
+            </Field>
+            {message && <p className="text-[13px] text-danger">{message}</p>}
+            <Button type="submit" variant="primary" loading={signIn.isPending} className="mt-1 w-full">
+              {registering ? 'Create account' : 'Sign in'}
+              <ArrowRight className="size-4" />
+            </Button>
+          </form>
 
-        <button
-          type="button"
-          className="justify-self-start text-[13px] text-muted underline-offset-4 hover:text-fg hover:underline"
-          onClick={() => {
-            signIn.reset()
-            setRegistering(!registering)
-          }}
-        >
-          {registering ? 'I already have an account' : 'Create an account'}
-        </button>
-      </main>
-    </div>
+          <button
+            type="button"
+            className="mt-4 text-[13px] font-medium text-muted underline-offset-4 hover:text-fg hover:underline"
+            onClick={() => {
+              signIn.reset()
+              setRegistering(!registering)
+            }}
+          >
+            {registering ? 'I already have an account' : 'Create an account'}
+          </button>
+        </>
+      }
+    >
+      <Intro title={registering ? 'Start your Step 1 record.' : 'Pick up where you left off.'}>
+        {registering ? 'Every card you miss comes back on schedule, so the next round is shorter than the last.' : 'Your library, mastery and due dates are waiting. Sign in to open them.'}
+      </Intro>
+    </AuthFrame>
   )
 }
 
 function FreebuffSignIn() {
   const returnTo = encodeURIComponent(`${window.location.pathname}${window.location.search}`)
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="mx-auto flex h-16 w-full max-w-[1120px] items-center px-5 sm:px-8">
-        <Logo />
-      </header>
-      <main className="mx-auto grid w-full max-w-[1120px] flex-1 items-center gap-12 px-5 pb-16 sm:px-8 lg:grid-cols-2">
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="max-w-md">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">{TRACK}</p>
-          <h1 className="mt-3 text-balance text-[40px] font-bold leading-[1.05] tracking-[-0.03em] sm:text-[52px]">Master Step 1, one card at a time</h1>
-          <p className="mt-4 text-[16px] leading-relaxed text-muted">High-yield cards across biochem, physiology, pharmacology, micro, pathology, biostats and anatomy, with quizzes and matching games that schedule themselves around what you forget. Sign in to open your library.</p>
+    <AuthFrame
+      panel={
+        <>
+          <p className="text-[11.5px] font-semibold text-muted">Account</p>
+          <h2 className="mt-1 font-serif text-[28px] font-semibold leading-tight">Sign in with Freebuff</h2>
+          <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">Uses your Freebuff account. No password to remember, which is the point.</p>
           <a
             href={`/auth/freebuff/signin?returnTo=${returnTo}`}
-            className="mt-8 inline-flex h-12 items-center gap-2 rounded-control bg-fg px-5 text-[15px] font-medium text-white transition-colors hover:bg-[#2a2838]"
+            className={buttonClass({ variant: 'primary', size: 'lg', className: 'mt-6 w-full' })}
           >
-            <span className="grid size-5 place-items-center rounded-[6px] bg-white text-[11px] font-bold text-fg">F</span>
+            <span className="grid size-5 place-items-center rounded-[3px] bg-surface text-[11px] font-bold text-accent">F</span>
             Sign in with Freebuff
             <ArrowRight className="size-4" />
           </a>
-          <p className="mt-4 text-[13px] text-faint">Uses your Freebuff account. No password to remember, which is the point.</p>
-        </motion.div>
-        <motion.div initial={{ opacity: 0, y: 24, rotate: -2 }} animate={{ opacity: 1, y: 0, rotate: -2 }} transition={{ duration: 0.8, delay: 0.15, ease: [0.22, 1, 0.36, 1] }} className="relative mx-auto hidden w-full max-w-[460px] lg:block">
-          <div className="absolute inset-0 translate-x-4 translate-y-4 rotate-3 rounded-[28px] bg-accent-soft" />
-          <div className="absolute inset-0 translate-x-2 translate-y-2 rotate-1 rounded-[28px] bg-surface shadow-card" />
-          <div className="relative aspect-[5/3] rounded-[28px] bg-surface p-10 shadow-float">
-            <p className="text-[13px] text-muted">Pharmacology</p>
-            <p className="mt-6 text-[34px] font-bold tracking-tight">Nephrogenic diabetes insipidus</p>
-            <p className="mt-3 text-[16px] text-muted">Lithium — ADH resistance in the collecting duct</p>
-            <div className="absolute bottom-8 left-10 right-10 flex items-center justify-between text-[13px] text-faint">
-              <span>12 of 16</span>
-              <span className="inline-flex items-center gap-1.5 text-success">
-                <span className="round size-2 rounded-full bg-success" />
-                Mastered
-              </span>
-            </div>
-          </div>
-        </motion.div>
-      </main>
-    </div>
+          <p className="mt-5 border-t border-line pt-4 text-[12px] leading-relaxed text-faint">Your decks, progress and streak are stored on this server. Signing in keeps them with your account.</p>
+        </>
+      }
+    >
+      <Intro title="Master Step 1, one card at a time.">
+        High-yield cards across biochem, physiology, pharmacology, micro, pathology, biostats and anatomy, with quizzes and matching games that schedule themselves around what you forget.
+      </Intro>
+    </AuthFrame>
   )
 }
 
 export function SetupNeeded({ message, hint }: { message: string; hint?: string }) {
   return (
     <div className="grid min-h-screen place-items-center p-6">
-      <div className="max-w-md text-center">
-        <div className="mx-auto grid size-12 place-items-center rounded-card bg-surface-2 text-muted">
-          <Database className="size-5" />
+      <div className="w-full max-w-md border border-line bg-surface p-8">
+        <div className="grid size-10 place-items-center rounded-tile border border-line bg-surface-2 text-muted">
+          <Database className="size-4" />
         </div>
-        <h1 className="mt-4 text-[20px] font-semibold tracking-tight">Almost there</h1>
+        <h1 className="mt-4 font-serif text-[26px] font-semibold leading-tight">The server is not ready</h1>
         <p className="mt-2 text-[14px] leading-relaxed text-muted">{message}</p>
-        <p className="mt-4 text-[13px] text-faint">{hint ?? 'In Freebuff, ask the agent to add D1 storage named DB and R2 storage named FILES, then deploy again.'}</p>
+        <p className="mt-4 border-t border-line pt-3 text-[12.5px] leading-relaxed text-faint">
+          {hint ?? 'In Freebuff, ask the agent to add D1 storage named DB and R2 storage named FILES, then deploy again.'}
+        </p>
       </div>
     </div>
   )
