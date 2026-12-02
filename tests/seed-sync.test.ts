@@ -179,16 +179,17 @@ test('a repeated key collapses onto the older row and keeps its progress', async
   expect(one(sqlite, `SELECT mastery FROM card_progress WHERE card_id = ?`, card.id).mastery).toBe(80)
 })
 
-test('a description or filing the content changed is restored on the next load', async () => {
+test('a content change restores the filing but leaves the learner’s description alone', async () => {
   const { db, sqlite } = await seededAccount()
-  const deck = one(sqlite, `SELECT id, description FROM decks WHERE owner_sub = ? AND title = 'Renal'`, OWNER)
+  const deck = one(sqlite, `SELECT id FROM decks WHERE owner_sub = ? AND title = 'Renal'`, OWNER)
+  // The deck description is editable in the app, so it belongs to the learner.
   sqlite.run(`UPDATE decks SET description = 'my own words', section = NULL WHERE id = ?`, [deck.id])
   sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
 
   await syncStarterDecks(db, OWNER)
 
   const after = one(sqlite, `SELECT description, section, seed_hash FROM decks WHERE id = ?`, deck.id)
-  expect(after.description).toBe(deck.description)
+  expect(after.description).toBe('my own words')
   expect(after.section).toBe('Section III')
   expect(after.seed_hash).not.toBe('stale')
 })
@@ -199,6 +200,8 @@ test('every starter deck seeds exactly one card per prompt', async () => {
   // fighting over the same row, so this is the invariant the gate depends on.
   expect(many(sqlite, `SELECT deck_id, term FROM cards WHERE owner_sub = ? GROUP BY deck_id, term HAVING COUNT(*) > 1`, OWNER)).toEqual([])
   expect(many(sqlite, `SELECT id FROM cards WHERE owner_sub = ? AND (TRIM(term) = '' OR TRIM(definition) = '')`, OWNER)).toEqual([])
+  // Starter titles are deck keys, so a repeated one would collapse two decks.
+  expect(many(sqlite, `SELECT title FROM decks WHERE owner_sub = ? GROUP BY title HAVING COUNT(*) > 1`, OWNER)).toEqual([])
 })
 
 test('a library seeded before the gate adopts its cards without new ids', async () => {

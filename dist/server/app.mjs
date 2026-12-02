@@ -882,11 +882,13 @@ function fingerprint(text) {
 function starterHash(deck) {
 	const filing = FILING[deck.title];
 	return fingerprint(`${deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join("")}\u0002${[
-		deck.description,
 		filing?.section,
 		filing?.chapter,
 		filing?.topic
 	].join("\0")}`);
+}
+function insertCard(db, owner, deckId, term, definition, position, createdAt) {
+	return db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, position, term, createdAt);
 }
 var STARTERS = decks$1.map((deck) => ({
 	deck,
@@ -901,7 +903,7 @@ async function seedUser(db, owner) {
 		const createdAt = t - (STARTERS.length - di) * 6e4;
 		statements.push(db.prepare(`INSERT INTO decks (id, owner_sub, title, description, section, chapter, topic, hue, seed_key, seed_hash, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).bind(deckId, owner, deck.title, deck.description, FILING[deck.title]?.section ?? null, FILING[deck.title]?.chapter ?? null, FILING[deck.title]?.topic ?? null, hueFor(deck.title), deck.title, hash, createdAt, createdAt));
 		deck.cards.forEach(([term, definition], ci) => {
-			statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, term, definition, ci, term, createdAt + ci));
+			statements.push(insertCard(db, owner, deckId, term, definition, ci, createdAt + ci));
 		});
 	});
 	statements.push(db.prepare(`UPDATE users SET seeded_at = ? WHERE owner_sub = ?`).bind(t, owner));
@@ -922,7 +924,9 @@ var syncing = /* @__PURE__ */ new Map();
 * touching only the decks whose content actually changed. Decks the learner made,
 * imported or renamed away from a starter title are left alone, and so is a
 * starter deck they deleted. Progress is kept: matching cards keep their ids. A
-* single card deleted out of a starter deck returns with the next content change.
+* single card deleted out of a starter deck returns with the next content change,
+* and a prompt moved to a different starter deck starts over because a prompt only
+* identifies a card within its own deck.
 */
 function syncStarterDecks(db, owner) {
 	const running = syncing.get(owner);
@@ -960,7 +964,7 @@ async function syncDeck(db, owner, deck, starter) {
 		if (row) {
 			used.add(row.id);
 			statements.push(db.prepare(`UPDATE cards SET term = ?, definition = ?, position = ?, seed_key = ? WHERE owner_sub = ? AND id = ?`).bind(term, definition, index, term, owner, row.id));
-		} else statements.push(db.prepare(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deck.id, term, definition, index, term, t + index));
+		} else statements.push(insertCard(db, owner, deck.id, term, definition, index, t + index));
 	});
 	for (const card of existing) {
 		if (used.has(card.id)) continue;
@@ -969,7 +973,7 @@ async function syncDeck(db, owner, deck, starter) {
 		statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, card.id));
 	}
 	const filing = FILING[seed.title];
-	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, description = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, hash, seed.description, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id));
+	statements.push(db.prepare(`UPDATE decks SET seed_key = ?, seed_hash = ?, section = ?, chapter = ?, topic = ? WHERE owner_sub = ? AND id = ?`).bind(seed.title, hash, filing?.section ?? null, filing?.chapter ?? null, filing?.topic ?? null, owner, deck.id));
 	await db.batch(statements);
 }
 //#endregion
