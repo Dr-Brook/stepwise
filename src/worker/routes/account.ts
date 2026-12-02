@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { authMode, privateJson } from '../auth'
 import { mapSession, now, streakFrom } from '../db'
 import type { AppContext } from '../env'
-import { clearUser, seedUser } from '../seed'
+import { clearUser, seedUser, syncStarterDecks } from '../seed'
 import type { Me, Stats } from '../../shared/types'
 
 export const account = new Hono<AppContext>()
@@ -23,6 +23,10 @@ account.get('/me', async (c) => {
     await seedUser(db, user.sub)
     row = { seeded_at: now() }
   }
+  // Edited starter content reaches an existing library here, on load, without
+  // resetting anything: only decks whose cards changed are rewritten, and the
+  // cards keep their ids so mastery and due dates survive.
+  await syncStarterDecks(db, user.sub)
   const mode = authMode(c.env, c.req.raw)
   const body: Me = {
     user: { sub: user.sub, name: user.name, email: user.email, picture: user.picture },
