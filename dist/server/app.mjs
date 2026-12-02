@@ -875,6 +875,11 @@ function fingerprint(text) {
 var deckHash = (deck) => fingerprint(deck.cards.map(([term, definition]) => `${term}\u0000${definition}`).join(""));
 var STARTER_BY_TITLE = new Map(decks$1.map((deck) => [deck.title, deck]));
 var STARTER_HASH = new Map(decks$1.map((deck) => [deck.title, deckHash(deck)]));
+var RETIRED_PROMPTS = /* @__PURE__ */ new Set([
+	"Case-control studies",
+	"Cohort studies",
+	"Sensitivity and specificity versus predictive values"
+]);
 async function seedUser(db, owner) {
 	const t = Date.now();
 	const statements = [];
@@ -942,7 +947,7 @@ async function syncDeck(db, owner, deckId, seed) {
 	});
 	for (const row of existing) {
 		if (used.has(row.id)) continue;
-		if (!(row.seed_key ? !prompts.has(row.seed_key) : prompts.has(row.term))) continue;
+		if (!(row.seed_key ? !prompts.has(row.seed_key) : prompts.has(row.term) || RETIRED_PROMPTS.has(row.term))) continue;
 		statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, row.id));
 		statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, row.id));
 	}
@@ -3130,6 +3135,12 @@ var SCHEMA = [
     KEY auth_sessions_owner (owner_sub)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
 ];
+var MIGRATIONS = [
+	`ALTER TABLE decks ADD COLUMN seed_key VARCHAR(120) NULL`,
+	`ALTER TABLE decks ADD COLUMN seed_hash VARCHAR(32) NULL`,
+	`ALTER TABLE cards ADD COLUMN seed_key VARCHAR(300) NULL`
+];
+var DUPLICATE_COLUMN = 1060;
 var ready = /* @__PURE__ */ new WeakMap();
 /** Runs the DDL once per pool; every statement is idempotent. */
 function ensureMysqlSchema(pool) {
@@ -3137,6 +3148,11 @@ function ensureMysqlSchema(pool) {
 	if (!pending) {
 		pending = (async () => {
 			for (const sql of SCHEMA) await pool.query(sql);
+			for (const sql of MIGRATIONS) try {
+				await pool.query(sql);
+			} catch (error) {
+				if (error.errno !== DUPLICATE_COLUMN) throw error;
+			}
 		})().catch((error) => {
 			ready.delete(pool);
 			throw error;

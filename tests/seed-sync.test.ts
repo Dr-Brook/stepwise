@@ -99,12 +99,18 @@ test('a learner’s own card survives, a leftover duplicate does not', async () 
     OWNER,
     deck.id,
   ])
+  // A prompt the content retired, left behind by an older shipment.
+  sqlite.run(
+    `INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, created_at) VALUES ('retired', ?, ?, 'Cohort studies', 'older wording', 92, 3)`,
+    [OWNER, deck.id],
+  )
   sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
 
   await syncStarterDecks(db, OWNER)
 
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'leftover'`).n).toBe(0)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM card_progress WHERE card_id = 'leftover'`).n).toBe(0)
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'retired'`).n).toBe(0)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'mine'`).n).toBe(1)
 })
 

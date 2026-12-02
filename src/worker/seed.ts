@@ -684,6 +684,18 @@ const deckHash = (deck: SeedDeck) =>
 const STARTER_BY_TITLE = new Map(decks.map((deck) => [deck.title, deck]))
 const STARTER_HASH = new Map(decks.map((deck) => [deck.title, deckHash(deck)]))
 
+// Prompts that an earlier shipment of this library carried and the content has
+// since dropped. A card is otherwise only removed when its own prompt leaves the
+// deck, so a reworded-away prompt would sit there forever next to the card that
+// replaced it. These three were folded into the cards above them in the same
+// deck; a learner's own card never appears here, so adopting an older library
+// removes exactly these rows and nothing else.
+const RETIRED_PROMPTS = new Set([
+  'Case-control studies',
+  'Cohort studies',
+  'Sensitivity and specificity versus predictive values',
+])
+
 export async function seedUser(db: D1Database, owner: string) {
   const t = Date.now()
   const statements: D1PreparedStatement[] = []
@@ -790,7 +802,7 @@ async function syncDeck(db: D1Database, owner: string, deckId: string, seed: See
   // card with no seed key and wording of its own belongs to the learner and stays.
   for (const row of existing) {
     if (used.has(row.id)) continue
-    const stale = row.seed_key ? !prompts.has(row.seed_key) : prompts.has(row.term)
+    const stale = row.seed_key ? !prompts.has(row.seed_key) : prompts.has(row.term) || RETIRED_PROMPTS.has(row.term)
     if (!stale) continue
     statements.push(db.prepare(`DELETE FROM card_progress WHERE owner_sub = ? AND card_id = ?`).bind(owner, row.id))
     statements.push(db.prepare(`DELETE FROM cards WHERE owner_sub = ? AND id = ?`).bind(owner, row.id))
