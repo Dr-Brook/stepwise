@@ -25,6 +25,10 @@ repository needs no shell access; a private one needs credentials or SSH).
 
 ### One-time setup
 
+> Deploying the test site (`stepwisetest.itsbrook.com`) instead of the main site?
+> Its application root, `APP_ORIGIN`, FTP account and `FTP_SERVER_DIR` differ —
+> see the note after step 3 below before you start.
+
 1. cPanel → **FTP Accounts → Add FTP Account**. Create a dedicated deployment
    account, not the cPanel login:
    - **Log in:** `deploy@stepwise.itsbrook.com` (or your choice)
