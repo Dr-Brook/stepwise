@@ -4,7 +4,7 @@
 // die running `npm install` (CloudLinux memory limits) and this bundle carries
 // its own node_modules.
 import { execFileSync } from 'node:child_process'
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -50,5 +50,23 @@ cpSync(`${root}dist/server`, `${out}/dist/server`, { recursive: true })
 // --omit=peer drops mysql2's type-only peer (@types/node), which nothing needs
 // at runtime and which is bigger than the rest of the bundle.
 execFileSync('npm', ['install', '--omit=dev', '--omit=peer', '--no-audit', '--no-fund', '--no-package-lock'], { cwd: out, stdio: 'inherit' })
+
+// Type declarations and source maps are never loaded at runtime, and the host
+// accepts roughly one file per second over FTPS: they were a third of a first
+// upload that hit the job's timeout. Prune them before zipping.
+let pruned = 0
+const prune = (dir) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = `${dir}/${entry.name}`
+    if (entry.isDirectory()) prune(path)
+    else if (/\.d\.(ts|mts|cts)$|\.map$/.test(entry.name)) {
+      rmSync(path)
+      pruned += 1
+    }
+  }
+}
+prune(`${out}/node_modules`)
+console.log(`pruned ${pruned} type and source-map files from the bundle`)
+
 execFileSync('zip', ['-qr', zip, '.'], { cwd: out })
 console.log(`packaged ${zip}`)
