@@ -79,6 +79,16 @@ repository needs no shell access; a private one needs credentials or SSH).
 
 3. Push to `main`, or run **Actions → Deploy to cPanel → Run workflow**.
 
+**Deploying the test site (`stepwisetest.itsbrook.com`) instead.** Its DNS and
+certificate already exist, but no application is behind it — every URL returns a
+LiteSpeed `404`. Create a document root for the subdomain
+(`/home/itsbrookcom/stepwisetest.itsbrook.com`, outside `public_html`), a Node.js
+app there with `APP_ORIGIN=https://stepwisetest.itsbrook.com`, and an FTP account
+jailed at that folder (`deploytest@stepwisetest.itsbrook.com`). Then
+`FTP_USERNAME=deploytest@stepwisetest.itsbrook.com`, that account's password, and
+`FTP_SERVER_DIR=/`; `FTP_SERVER` stays `gin.hostns.io`. Secrets are
+repository-wide, so the workflow deploys to one site at a time.
+
 ### What it does
 
 `bun install --frozen-lockfile && bun run build:all` → `bun run package:cpanel` →
