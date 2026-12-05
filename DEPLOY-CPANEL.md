@@ -82,8 +82,8 @@ repository needs no shell access; a private one needs credentials or SSH).
 **Deploying the test site (`stepwisetest.itsbrook.com`) instead.** Its DNS and
 certificate already exist, but no application is behind it — every URL returns a
 LiteSpeed `404`. Create a document root for the subdomain
-(`/home/itsbrookcom/stepwisetest.itsbrook.com`, outside `public_html`), a Node.js
-app there with `APP_ORIGIN=https://stepwisetest.itsbrook.com`, and an FTP account
+(normally `/home/itsbrookcom/stepwisetest.itsbrook.com`, outside `public_html` —
+read the exact path in **Domains**), a Node.js app there with `APP_ORIGIN=https://stepwisetest.itsbrook.com`, and an FTP account
 jailed at that folder (`deploytest@stepwisetest.itsbrook.com`). Then
 `FTP_USERNAME=deploytest@stepwisetest.itsbrook.com`, that account's password, and
 `FTP_SERVER_DIR=/`; `FTP_SERVER` stays `gin.hostns.io`. Secrets are
@@ -194,6 +194,9 @@ a time and has no size limit.
 curl -s https://stepwise.itsbrook.com/api/health                               # {"ok":true} — the app is serving
 curl -s -o /dev/null -w '%{http_code}\n' https://stepwise.itsbrook.com/api/me   # 401 signed out
 ```
+
+For the test site, the same commands with `stepwisetest.itsbrook.com`; they return
+LiteSpeed's `404` until that site's cPanel application exists.
 
 On Windows these fail in **Windows PowerShell** (the default shell on Windows 10
 and 11): `curl` there is an alias for `Invoke-WebRequest`, so `-s`/`-o`/`-w` mean
