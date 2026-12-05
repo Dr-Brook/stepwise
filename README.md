@@ -81,12 +81,14 @@ step** — shared hosts hit their memory limit running `npm install`. Environmen
 `APP_ORIGIN` (your `https://` origin, used for the session cookie and the
 same-origin check), and optionally `STORAGE_DIR` (default `./storage`) and
 `CLIENT_DIR` (default `./dist/client`). Do not set `PORT`; Passenger assigns the
-socket. Check the deployment with `curl -i https://your-domain/api/health`.
+socket. Check the deployment with `curl -i https://your-domain/api/health` (the
+app is serving) and `curl -i https://your-domain/api/me` (401 once MySQL is
+configured; 503 `database_missing` means the DB variables are missing).
 
 The importer writes every card through the same `/api/decks` endpoints, so it
 needs no changes; keep the storage directory and the database inside the
-account's disk quota. `DEPLOY-CPANEL.md` covers deploying from git: GitHub
-Actions on every push, or cPanel's Git Version Control with a pull.
+account's disk quota. `DEPLOY-CPANEL.md` covers deploying from GitHub: Actions over FTPS on every
+push (no SSH), or cPanel's Git Version Control with a pull.
 
 ## Security notes
 

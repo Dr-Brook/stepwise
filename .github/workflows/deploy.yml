@@ -1,9 +1,11 @@
 name: Deploy to cPanel
 
 # Option B — every push to main builds the bundle on GitHub's runners (never on
-# the shared host, whose memory limit kills `npm install`), copies it to the
-# cPanel application root over SSH and asks Passenger to reload. The bundle
-# carries its own node_modules, so the server never installs anything.
+# the shared host, whose memory limit kills `npm install`), uploads the packaged
+# tree over FTPS (no SSH required), and rewrites tmp/restart.txt so Passenger
+# reloads. The bundle carries its own node_modules, so the server never installs
+# anything.
+
 on:
   push:
     branches: [main]
@@ -11,13 +13,70 @@ on:
 
 concurrency:
   group: cpanel-deploy
-  cancel-in-progress: true
+  # Do not cancel an upload halfway through: FTP is not atomic, and a partial
+  # dist/ could leave the live app pointing at an asset that was not sent yet.
+  cancel-in-progress: false
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # A hung FTPS session would otherwise hold a runner for the 6-hour default.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      # Preconditions first: a missing secret or a mistyped FTP_SERVER
+      # (gin.hosdtns.io for gin.hostns.io) then fails in seconds, naming the
+      # cause, instead of after a four-minute build.
+      - name: Check the FTPS configuration
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SERVER_DIR: ${{ vars.FTP_SERVER_DIR }}
+          FTP_PORT: ${{ vars.FTP_PORT }}
+        run: |
+          set -euo pipefail
+          # A pasted secret often carries a trailing newline or space; trim it so
+          # the failure is a clear validation error, not a weird DNS lookup.
+          FTP_SERVER="$(printf '%s' "$FTP_SERVER" | tr -d '[:space:]')"
+          FTP_USERNAME="$(printf '%s' "$FTP_USERNAME" | tr -d '[:space:]')"
+          : "${FTP_SERVER:?Add repository secret FTP_SERVER (the FTP hostname, without ftp:// or a path).}"
+          : "${FTP_USERNAME:?Add repository secret FTP_USERNAME.}"
+          : "${FTP_PASSWORD:?Add repository secret FTP_PASSWORD.}"
+          : "${FTP_SERVER_DIR:?Add repository variable FTP_SERVER_DIR (for example / or /stepwise.itsbrook.com).}"
+          case "$FTP_SERVER" in
+            *://*|*/*) echo "::error::FTP_SERVER must be a hostname only, without ftp:// or a path."; exit 1 ;;
+            *:*) echo "::error::FTP_SERVER must be a hostname only; set the port in FTP_PORT instead."; exit 1 ;;
+          esac
+          case "$FTP_SERVER_DIR" in
+            *[[:space:]]*) echo "::error::FTP_SERVER_DIR must not contain spaces."; exit 1 ;;
+            /*) ;;
+            *) echo "::error::FTP_SERVER_DIR must be an absolute path; use / for the FTP account root."; exit 1 ;;
+          esac
+          case "${FTP_PORT:-21}" in
+            ''|*[!0-9]*) echo "::error::FTP_PORT must be a number."; exit 1 ;;
+          esac
+          # Resolve the name here, where the message can name the cause: a typo
+          # otherwise surfaces only in lftp, as "Name or service not known".
+          if command -v getent >/dev/null 2>&1; then
+            if ! RESOLVED="$(getent hosts "$FTP_SERVER" 2>/dev/null)"; then
+              echo "::error::FTP_SERVER ($FTP_SERVER) does not resolve in DNS. Check it letter for letter against cPanel → Server Information → Hostname; this account's is gin.hostns.io."
+              exit 1
+            fi
+            echo "FTP_SERVER $FTP_SERVER resolves to $(printf '%s' "$RESOLVED" | awk 'NR==1{print $1}')"
+          else
+            echo "::warning::getent is unavailable, so the FTP_SERVER DNS check was skipped."
+          fi
+          # Hand the normalized values to the upload step through GITHUB_ENV: the
+          # configuration is validated in exactly one place, and the password is
+          # not written here — the upload step trims its own copy.
+          {
+            echo "FTP_SERVER=$FTP_SERVER"
+            echo "FTP_USERNAME=$FTP_USERNAME"
+            echo "FTP_SERVER_DIR=$FTP_SERVER_DIR"
+            echo "FTP_PORT=${FTP_PORT:-21}"
+          } >> "$GITHUB_ENV"
 
       - uses: oven-sh/setup-bun@v2
         with:
@@ -27,56 +86,63 @@ jobs:
         run: bun install --frozen-lockfile && bun run build:all
 
       - name: Package the application root
-        run: bun run package:cpanel
-
-      - name: Prepare the SSH key
-        env:
-          SSH_KEY: ${{ secrets.SSH_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
         run: |
           set -euo pipefail
-          : "${SSH_KEY:?secret SSH_KEY is empty or not set}"
-          : "${SSH_HOST:?secret SSH_HOST is empty or not set}"
-          PORT="${SSH_PORT:-22}"
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # A hand-typed key often carries CRLF or a stray trailing line; strip
-          # CRs and confirm it is a real private key before failing on ssh.
-          sed -i 's/\r$//' ~/.ssh/deploy_key
-          if ! grep -q "PRIVATE KEY" ~/.ssh/deploy_key; then
-            echo "::error::SSH_KEY does not look like a private key (no 'PRIVATE KEY' line). Paste the full key, BEGIN through END."
-            exit 1
-          fi
-          if ! ssh-keyscan -T 10 -p "$PORT" -H "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null; then
-            echo "::error::ssh-keyscan could not reach $SSH_HOST on port $PORT. Check SSH_HOST is the server hostname (not the website domain) and that SSH is enabled in cPanel."
-            exit 1
-          fi
+          bun run package:cpanel
+          CLIENT_ENTRY="$(grep -o 'assets/index-[^"]*\.js' dist/cpanel/dist/client/index.html | head -1 || true)"
+          test -n "$CLIENT_ENTRY" || { echo "::error::dist/cpanel/dist/client/index.html has no hashed entry script."; exit 1; }
+          echo "Client entry: $CLIENT_ENTRY"
+          # Refuse to mirror an incomplete runtime tree.
+          test -d dist/cpanel || { echo "::error::dist/cpanel is missing — the package step did not run."; exit 1; }
+          test -f dist/cpanel/dist/server/app.mjs || { echo "::error::dist/cpanel/dist/server/app.mjs is missing."; exit 1; }
+          test -f dist/cpanel/dist/client/index.html || { echo "::error::dist/cpanel/dist/client/index.html is missing."; exit 1; }
+          for dep in hono mysql2 @hono/node-server; do
+            test -d "dist/cpanel/node_modules/$dep" || { echo "::error::dist/cpanel/node_modules/$dep is missing — refusing to mirror an incomplete runtime tree."; exit 1; }
+          done
 
-      - name: Copy the build and restart Passenger
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Upload over FTPS and restart Passenger
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_PORT: ${{ secrets.SSH_PORT }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          APP_ROOT: ${{ secrets.APP_ROOT }}
+          # lftp reads this with --env-password; keeping it out of the command
+          # line avoids quoting problems and keeps the password out of logs.
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${SSH_USER:?secret SSH_USER is empty or not set}"
-          : "${APP_ROOT:?secret APP_ROOT is empty or not set}"
-          PORT="${SSH_PORT:-22}"
-          if [ ! -d dist/cpanel ]; then
-            echo "::error::dist/cpanel is missing — the package step did not run."
-            exit 1
-          fi
-          # .htaccess is not part of the bundle and must not be overwritten: the
-          # Node.js Selector owns it, and replacing it drops the Passenger config
-          # and the environment variables set in Setup Node.js App. storage and
-          # tmp stay server-owned and are never deleted.
-          rsync -az --delete --itemize-changes \
-            --exclude storage --exclude tmp --exclude .htaccess \
-            -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT:-22}" \
-            dist/cpanel/ "${SSH_USER}@${SSH_HOST}:${APP_ROOT}/"
-          ssh -i ~/.ssh/deploy_key -p "$PORT" "${SSH_USER}@${SSH_HOST}" \
-            "mkdir -p '${APP_ROOT}/tmp' && touch '${APP_ROOT}/tmp/restart.txt'"
+          # FTP_SERVER, FTP_USERNAME, FTP_SERVER_DIR and FTP_PORT were trimmed,
+          # validated and exported by the check step; only the password travels
+          # as a secret, so trim it here before lftp reads it.
+          LFTP_PASSWORD="$(printf '%s' "$LFTP_PASSWORD" | tr -d '\r\n')"
+          : "${LFTP_PASSWORD:?Add repository secret FTP_PASSWORD.}"
+
+          PORT="${FTP_PORT:-21}"
+          REMOTE="${FTP_SERVER_DIR%/}"
+          RESTART_FILE="${RUNNER_TEMP:-/tmp}/stepwise-restart.txt"
+          printf 'restart %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$RESTART_FILE"
+
+          # Only the packaged runtime tree travels. .htaccess, storage and the
+          # app's own tmp directory are server-owned: mirroring the whole app
+          # root would delete the Node.js Selector's Passenger configuration and
+          # the learner's uploaded images. The final put replaces
+          # tmp/restart.txt, which is how a cPanel Node app reloads without SSH.
+          lftp <<LFTP
+          set cmd:fail-exit true
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ssl:verify-certificate yes
+          set ssl:check-hostname yes
+          set ftp:passive-mode true
+          set net:timeout 30
+          set net:max-retries 3
+          open --env-password -u "$FTP_USERNAME" "ftp://${FTP_SERVER}:${PORT}"
+          # No trailing slash on the target: lftp mirror appends the source
+          # basename when the target ends in /, which would create dist/dist.
+          mirror --reverse --delete --verbose=1 ./dist/cpanel/dist "${REMOTE}/dist"
+          mirror --reverse --delete --verbose=1 ./dist/cpanel/node_modules "${REMOTE}/node_modules"
+          put ./dist/cpanel/app.cjs -o "${REMOTE}/app.cjs"
+          put ./dist/cpanel/package.json -o "${REMOTE}/package.json"
+          mkdir -p "${REMOTE}/tmp"
+          put "$RESTART_FILE" -o "${REMOTE}/tmp/restart.txt"
+          bye
+          LFTP
