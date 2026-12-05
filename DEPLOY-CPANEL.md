@@ -185,6 +185,20 @@ curl -s https://stepwise.itsbrook.com/api/health                               #
 curl -s -o /dev/null -w '%{http_code}\n' https://stepwise.itsbrook.com/api/me   # 401 signed out
 ```
 
+On Windows these fail in **Windows PowerShell** (the default shell on Windows 10
+and 11): `curl` there is an alias for `Invoke-WebRequest`, so `-s`/`-o`/`-w` mean
+something else (`A drive with the name 'https' does not exist`), and `grep` does
+not exist. Use `curl.exe` — the real curl that ships with Windows 10 (1803+) and
+11 — and `NUL` for `/dev/null`. PowerShell 7 dropped the alias, but `curl.exe` is
+right in both; the `` `n `` in the second command is PowerShell's newline:
+
+```powershell
+curl.exe -s https://stepwise.itsbrook.com/api/health                        # {"ok":true}
+curl.exe -s -o NUL -w "%{http_code}`n" https://stepwise.itsbrook.com/api/me  # 401
+$page = (curl.exe -s https://stepwise.itsbrook.com/) -join "`n"
+[regex]::Match($page, 'assets/index-[^"]+\.js').Value                      # assets/index-<hash>.js
+```
+
 Read the body when `/api/me` is not 401: `503 database_missing` means no database
 variables are set; `503 database_unreachable` means they are set but MySQL refused
 the connection, and the JSON names the MySQL error code (`ER_ACCESS_DENIED_ERROR`
