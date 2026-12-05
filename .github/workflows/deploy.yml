@@ -140,15 +140,45 @@ jobs:
           set net:timeout 30
           set net:max-retries 3
           open --env-password -u "$FTP_USERNAME" "ftp://${FTP_SERVER}:${PORT}"
+          # Where this lands: a jailed account prints `/`, so the listing is what
+          # shows whether the app is already at the home it opens in.
+          ls -la
           # No trailing slash on the target: lftp mirror appends the source
           # basename when the target ends in /, which would create dist/dist.
-          # Types and maps are pruned from the bundle, and excluded here too so
-          # an older upload's leftovers are not fetched back into the mirror.
-          mirror --reverse --delete --verbose=1 --exclude-glob '*.d.ts' --exclude-glob '*.d.mts' --exclude-glob '*.d.cts' --exclude-glob '*.map' ./dist/cpanel/dist "${REMOTE}/dist"
-          mirror --reverse --delete --verbose=1 --exclude-glob '*.d.ts' --exclude-glob '*.d.mts' --exclude-glob '*.d.cts' --exclude-glob '*.map' ./dist/cpanel/node_modules "${REMOTE}/node_modules"
+          # The bundle no longer carries type declarations or source maps, so
+          # --delete can take stale ones off the server: no excludes here, or
+          # lftp leaves the excluded files behind forever. --ignore-time compares
+          # sizes only: every build rewrites mtimes, and comparing them re-sent
+          # all 580 files on every run. Assets are content-hashed, so a changed
+          # file arrives as a new name.
+          mirror --reverse --delete --ignore-time --verbose=1 ./dist/cpanel/dist "${REMOTE}/dist"
+          mirror --reverse --delete --ignore-time --verbose=1 ./dist/cpanel/node_modules "${REMOTE}/node_modules"
           put ./dist/cpanel/app.cjs -o "${REMOTE}/app.cjs"
           put ./dist/cpanel/package.json -o "${REMOTE}/package.json"
+          # `mkdir -p` errors when the directory already exists, which is the
+          # normal case after the first run, and cmd:fail-exit would then fail an
+          # otherwise good upload. lftp has no `-` prefix for script commands, so
+          # the fail-exit flag is turned off for this one line instead.
+          set cmd:fail-exit false
           mkdir -p "${REMOTE}/tmp"
+          set cmd:fail-exit true
           put "$RESTART_FILE" -o "${REMOTE}/tmp/restart.txt"
           bye
           LFTP
+
+      # A green upload is not a working site: this is the step that says so.
+      # It needs the site's address, which the FTP settings do not carry.
+      - name: Check the deployed site answers
+        if: vars.SITE_URL != ''
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: |
+          set -euo pipefail
+          URL="${SITE_URL%/}/api/health"
+          CODE="$(curl -sS -o /tmp/health.json -w '%{http_code}' --retry 5 --retry-delay 3 --retry-all-errors --max-time 20 "$URL" || true)"
+          echo "GET $URL -> $CODE"
+          cat /tmp/health.json 2>/dev/null || true
+          if [ "$CODE" != "200" ]; then
+            echo "::error::$SITE_URL/api/health answered $CODE after the upload. The files are on the server, so either the FTP account's home is not this site's document root, or the cPanel Node.js app is not set up there. Compare the Remote home printed above with the Document Root in cPanel -> Domains."
+            exit 1
+          fi
