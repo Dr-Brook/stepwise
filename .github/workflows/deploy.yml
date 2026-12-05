@@ -147,11 +147,14 @@ jobs:
           # basename when the target ends in /, which would create dist/dist.
           # The bundle no longer carries type declarations or source maps, so
           # --delete can take stale ones off the server: no excludes here, or
-          # lftp leaves the excluded files behind forever. --ignore-time compares
-          # sizes only: every build rewrites mtimes, and comparing them re-sent
-          # all 580 files on every run. Assets are content-hashed, so a changed
-          # file arrives as a new name.
-          mirror --reverse --delete --ignore-time --verbose=1 ./dist/cpanel/dist "${REMOTE}/dist"
+          # lftp leaves the excluded files behind forever.
+          # dist is compared by time and size: index.html is 708 bytes in more
+          # than one build, so size alone would skip it and --delete would then
+          # remove the bundle it names. It is ~20 files, cheap to send again.
+          mirror --reverse --delete --verbose=1 ./dist/cpanel/dist "${REMOTE}/dist"
+          # node_modules is ~580 files and only changes with a dependency bump,
+          # and a rebuild rewrites its mtimes: compare sizes there, or every run
+          # re-sends the whole tree and can hit the job cap.
           mirror --reverse --delete --ignore-time --verbose=1 ./dist/cpanel/node_modules "${REMOTE}/node_modules"
           put ./dist/cpanel/app.cjs -o "${REMOTE}/app.cjs"
           put ./dist/cpanel/package.json -o "${REMOTE}/package.json"
@@ -179,6 +182,6 @@ jobs:
           echo "GET $URL -> $CODE"
           cat /tmp/health.json 2>/dev/null || true
           if [ "$CODE" != "200" ]; then
-            echo "::error::$SITE_URL/api/health answered $CODE after the upload. The files are on the server, so either the FTP account's home is not this site's document root, or the cPanel Node.js app is not set up there. Compare the Remote home printed above with the Document Root in cPanel -> Domains."
+            echo "::error::$SITE_URL/api/health answered $CODE after the upload. The files are on the server, so either the FTP account's home is not this site's document root, or the cPanel Node.js app is not set up there. Read this site's Document Root in cPanel -> Domains and the FTP account's Directory in cPanel -> FTP Accounts: the upload lands in the Directory, and only a Node.js app at the Document Root is served."
             exit 1
           fi
