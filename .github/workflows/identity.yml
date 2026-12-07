@@ -1,0 +1,37 @@
+name: Commit identity
+
+# Every commit in this repository must read "Dr-Brook". github.com's web
+# editor commits under the signed-in account instead, which is how a commit
+# authored "Brook Eshete" and committed by "GitHub" appeared on 2026-12-07 —
+# and that edit also replaced this repository's deploy file with the other
+# repository's version.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Every commit is authored and committed by Dr-Brook
+        run: |
+          set -uo pipefail
+          ok="Dr-Brook <74438264+Dr-Brook@users.noreply.github.com>"
+          fail=0
+          while IFS=$'\t' read -r sha author committer; do
+            if [ "$author" != "$ok" ] || [ "$committer" != "$ok" ]; then
+              echo "::error::commit $sha reads $author / $committer, not Dr-Brook"
+              fail=1
+            fi
+          done < <(git log --format='%h%x09%an <%ae>%x09%cn <%ce>')
+          if [ "$fail" -ne 0 ]; then
+            echo "Commits made in the GitHub web editor use the browser account, not Dr-Brook."
+            exit 1
+          fi
+          echo "All commits read Dr-Brook."
