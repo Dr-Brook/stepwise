@@ -52,7 +52,7 @@ const env = {
 
 const app = new Hono<AppContext>()
 
-app.get('/api/health', (c) => c.json({ ok: true }))
+app.get('/api/health', (c) => c.json({ ok: true, db: pool ? 'mysql' : 'missing' }))
 app.route('/api/auth', auth)
 
 const api = new Hono<AppContext>()
