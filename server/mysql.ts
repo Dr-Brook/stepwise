@@ -98,23 +98,31 @@ export function createDb(pool: Pool): SqlDb {
   }
 }
 
+/**
+ * A pool is built while the bundle is loading, so a throw here used to take the
+ * whole app down: Passenger then answers 503 with an empty body. Report which
+ * setting is wrong (never the value) and run without MySQL instead.
+ */
+function tryPool(label: string, build: () => Pool): Pool | null {
+  try {
+    return build()
+  } catch (error) {
+    console.error(
+      `[stepwise] ${label}, so the app is running without MySQL:`,
+      error instanceof Error ? error.message : String(error),
+    )
+    return null
+  }
+}
+
 /** cPanel prints the database credentials separately; a URL works too. */
 export function poolFromEnv(env: NodeJS.ProcessEnv = process.env): Pool | null {
   const url = env.DATABASE_URL ?? env.MYSQL_URL
   if (url) {
-    try {
-      return mysql.createPool({ uri: url, connectionLimit: 8, dateStrings: true, charset: 'utf8mb4' } as mysql.PoolOptions)
-    } catch (error) {
-      // This used to throw while the module was still loading, which killed the
-      // whole app: Passenger then answers 503 with an empty body and nothing on
-      // the site says why. Keep the app up and let /api report the database.
-      console.error(
-        '[stepwise] DATABASE_URL could not be parsed, so the app is running without MySQL:',
-        error instanceof Error ? error.message : String(error),
-        '— percent-encode the password (a raw @, #, / or % breaks the URL), or set DB_HOST/DB_NAME/DB_USER/DB_PASSWORD instead.',
-      )
-      return null
-    }
+    return tryPool(
+      'DATABASE_URL could not be parsed (percent-encode the password: a raw @, #, / or % breaks the URL)',
+      () => mysql.createPool({ uri: url, connectionLimit: 8, dateStrings: true, charset: 'utf8mb4' } as mysql.PoolOptions),
+    )
   }
   const host = env.DB_HOST ?? env.MYSQL_HOST
   if (!host) return null
@@ -124,8 +132,8 @@ export function poolFromEnv(env: NodeJS.ProcessEnv = process.env): Pool | null {
   const database = env.DB_NAME ?? env.MYSQL_DATABASE
   const user = env.DB_USER ?? env.MYSQL_USER
   if (!database || !user) return null
-  try {
-    return mysql.createPool({
+  return tryPool('DB_HOST/DB_NAME/DB_USER could not build a MySQL pool', () =>
+    mysql.createPool({
       host,
       port: Number(env.DB_PORT ?? env.MYSQL_PORT ?? 3306),
       user,
@@ -136,12 +144,6 @@ export function poolFromEnv(env: NodeJS.ProcessEnv = process.env): Pool | null {
       // streak queries compare against.
       dateStrings: true,
       charset: 'utf8mb4',
-    })
-  } catch (error) {
-    console.error(
-      '[stepwise] DB_HOST/DB_NAME/DB_USER could not build a MySQL pool, so the app is running without MySQL:',
-      error instanceof Error ? error.message : String(error),
-    )
-    return null
-  }
+    }),
+  )
 }

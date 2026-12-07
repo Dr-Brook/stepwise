@@ -22,13 +22,19 @@ console.log(`[stepwise] startup: node ${process.versions.node}, app root ${__dir
 // person looking at the site can act on.
 function fail(title, detail) {
   console.error(`[stepwise] ${title}\n${detail}`)
+  // One line of the reason on the page, the whole stack in the log: enough to
+  // act on without publishing file paths and internals to every visitor.
+  const headline = String(detail)
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line.length > 0)
   const port = Number(process.env.PORT) || 3000
   const server = http.createServer((request, response) => {
     response.writeHead(500, {
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'no-store',
     })
-    response.end(`Stepwise did not start.\n\n${title}\n\n${detail}\n`)
+    response.end(`Stepwise did not start.\n\n${title}\n${headline ? `\n${headline}\n` : ''}`)
   })
   server.on('error', (error) => {
     console.error('[stepwise] could not report the failure over HTTP:', error.message)

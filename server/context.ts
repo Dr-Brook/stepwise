@@ -18,7 +18,7 @@ function databaseHint(): string {
   const set = (name: string) => (process.env[name] ?? '').trim() !== ''
   let found: string
   if (set('DATABASE_URL')) {
-    found = 'DATABASE_URL is set but could not be parsed as mysql://user:pass@host/database.'
+    found = 'DATABASE_URL is set but could not be parsed as mysql://user:pass@host/database — percent-encode the password (a raw @, #, / or % breaks the URL), or remove DATABASE_URL and use DB_HOST/DB_NAME/DB_USER/DB_PASSWORD instead.'
   } else {
     const missing = DB_VARS.filter((name) => !set(name))
     found = missing.length === DB_VARS.length
