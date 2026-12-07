@@ -52,15 +52,14 @@ const env = {
 
 const app = new Hono<AppContext>()
 
-// `db` is honest about the two ways there is no pool: nothing configured, or
-// something configured that could not be used (a malformed DATABASE_URL, a
-// half-filled DB_* set). The second is a settings bug, not a missing database.
-app.get('/api/health', (c) =>
-  c.json({
-    ok: true,
-    db: pool ? 'mysql' : (process.env.DATABASE_URL ?? process.env.MYSQL_URL) ? 'unusable' : 'missing',
-  }),
-)
+// `db` separates "nothing was set" from "something was set and could not be
+// used" (a malformed DATABASE_URL, a half-filled DB_* set): the second is a
+// settings bug, and /api/me names the setting. Anything else hides it behind
+// the same word and sends the reader to the wrong place.
+const anyDbSetting = () =>
+  ['DATABASE_URL', 'MYSQL_URL', 'DB_HOST', 'MYSQL_HOST'].some((name) => (process.env[name] ?? '').trim() !== '')
+
+app.get('/api/health', (c) => c.json({ ok: true, db: pool ? 'mysql' : anyDbSetting() ? 'unusable' : 'missing' }))
 app.route('/api/auth', auth)
 
 const api = new Hono<AppContext>()
