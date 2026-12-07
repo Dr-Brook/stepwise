@@ -5,9 +5,11 @@ name: Commit identity
 # authored "Brook Eshete" and committed by "GitHub" appeared on 2026-12-07 —
 # and that edit also replaced this repository's deploy file with the other
 # repository's version.
+# push only: on pull_request, actions/checkout checks out GitHub's synthetic
+# merge commit, which is authored by "GitHub" and would fail this job for every
+# PR through no fault of the contributor.
 on:
   push:
-  pull_request:
 
 permissions:
   contents: read
