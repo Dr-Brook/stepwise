@@ -11,7 +11,7 @@ deployment:
     - export DEPLOYPATH=/home/itsbrookcom/stepwise.itsbrook.com
     - /bin/rm -rf "$DEPLOYPATH/dist"
     - /bin/cp -Rf dist "$DEPLOYPATH/dist"
-    - /bin/cp -f app.cjs package.json "$DEPLOYPATH/"
+    - /bin/cp -f app.cjs app.js package.json "$DEPLOYPATH/"
     # .htaccess is deliberately not written here: the Node.js Selector owns the
     # application root's .htaccess, and overwriting it drops the Passenger
     # configuration and the environment variables set in Setup Node.js App.
