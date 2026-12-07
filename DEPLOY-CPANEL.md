@@ -6,12 +6,12 @@
 | Application URL | `https://stepwise.itsbrook.com` |
 | cPanel user | `itsbrookcom` |
 | Node.js | **22 or 24** — 14 cannot run this app |
-| Startup file | `app.cjs` |
+| Startup file | `app.cjs` — the tree also ships `app.js`, a shim for the name cPanel's selector uses by default |
 
 Nothing is ever built or installed on the host. `bun install` there is 550 MB
 (`wrangler` alone is 176 MB), and `npm install` dies on the account's memory
 limit with `Fatal process out of memory: Failed to reserve memory for new V8
-Isolate`. So `bun run package:cpanel` produces a self-contained tree — `app.cjs`,
+Isolate`. So `bun run package:cpanel` produces a self-contained tree — `app.cjs`, `app.js`,
 `package.json`, `dist/`, and its own `node_modules` (12 packages, 1.5 MB
 zipped) — and that is all that travels.
 
@@ -97,7 +97,7 @@ repository-wide, so the workflow deploys to one site at a time.
 
 `bun install --frozen-lockfile && bun run build:all` → `bun run package:cpanel` →
 `lftp` connects with explicit FTPS and mirrors the packaged `dist/` and
-`node_modules/`, replaces `app.cjs` and `package.json`, then replaces
+`node_modules/`, replaces `app.cjs`, `app.js` and `package.json`, then replaces
 `tmp/restart.txt` so Passenger reloads. The package carries its own
 `node_modules`, so the host never runs `npm install`.
 
@@ -105,7 +105,7 @@ Only the packaged runtime tree is touched. `.htaccess`, `storage`, and the app's
 `tmp` directory are server-owned: the workflow mirrors `dist/` and
 `node_modules/` separately instead of the whole application root, so the
 Selector's Passenger configuration and the learner's uploaded images are never
-deleted. Replacing `app.cjs` and `package.json` and uploading the restart file
+deleted. Replacing `app.cjs`, `app.js` and `package.json` and uploading the restart file
 are the only writes outside those two directories.
 
 ### Leave `.htaccess` alone
@@ -139,7 +139,7 @@ it keeps working whatever happens to the server config.
    everything else under `dist/` is ignored.
    ```sh
    bun run build:all
-   git add dist/client dist/server app.cjs package.json .cpanel.yml
+   git add dist/client dist/server app.cjs app.js package.json .cpanel.yml
    git commit -m "Build for cPanel" && git push
    ```
 2. cPanel → **Git Version Control → Create**: clone URL, repository path
@@ -151,7 +151,7 @@ it keeps working whatever happens to the server config.
    # File Manager: upload dist/stepwise-cpanel.zip to the application root, extract
    ```
    That leaves `node_modules` in place; every deploy after this overwrites
-   `app.cjs`, `package.json` and `dist/` and never touches it.
+   `app.cjs`, `app.js`, `package.json` and `dist/` and never touches it.
 4. **Update from Remote → Deploy HEAD Commit → Restart**.
 
 ### Every deploy after that

@@ -37,6 +37,12 @@ function fail(title, detail) {
     response.end(`Stepwise did not start.\n\n${title}\n${headline ? `\n${headline}\n` : ''}`)
   })
   server.on('error', (error) => {
+    // EADDRINUSE means the bundle had already bound the port before it threw:
+    // the process is serving, so exiting would turn a working site into a 503.
+    if (error.code === 'EADDRINUSE') {
+      console.error('[stepwise] the port is already in use, so the app is running; fix the failure logged above.')
+      return
+    }
     console.error('[stepwise] could not report the failure over HTTP:', error.message)
     process.exit(1)
   })

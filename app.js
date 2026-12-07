@@ -18,6 +18,10 @@ try {
     response.end(`Stepwise did not start.\n\napp.cjs could not be loaded: ${message}\n`)
   })
   server.on('error', (listenError) => {
+    if (listenError.code === 'EADDRINUSE') {
+      console.error('[stepwise] the port is already in use, so the app is running; fix the failure logged above.')
+      return
+    }
     console.error('[stepwise] could not report the failure over HTTP:', listenError.message)
     process.exit(1)
   })

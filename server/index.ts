@@ -52,7 +52,15 @@ const env = {
 
 const app = new Hono<AppContext>()
 
-app.get('/api/health', (c) => c.json({ ok: true, db: pool ? 'mysql' : 'missing' }))
+// `db` is honest about the two ways there is no pool: nothing configured, or
+// something configured that could not be used (a malformed DATABASE_URL, a
+// half-filled DB_* set). The second is a settings bug, not a missing database.
+app.get('/api/health', (c) =>
+  c.json({
+    ok: true,
+    db: pool ? 'mysql' : (process.env.DATABASE_URL ?? process.env.MYSQL_URL) ? 'unusable' : 'missing',
+  }),
+)
 app.route('/api/auth', auth)
 
 const api = new Hono<AppContext>()

@@ -71,10 +71,13 @@ bun run package:cpanel     # dist/stepwise-cpanel.zip — the files a cPanel app
 DATABASE_URL=mysql://user:pass@localhost/stepwise bun start
 ```
 
-On cPanel: application root outside `public_html`, **Node 22 or 24**, startup
-file `app.cjs` (Passenger cannot load ES modules, so this CommonJS wrapper loads
-the ESM bundle). `bun run package:cpanel` writes `dist/stepwise-cpanel.zip`
-holding `app.cjs`, `package.json`, `dist/` and its own `node_modules`; extract it
+On cPanel: application root outside `public_html`, **Node 22 or 24**, **Application
+startup file** `app.cjs` (Passenger cannot load ES modules, so this CommonJS
+wrapper loads the ESM bundle). The tree also carries `app.js`, the name cPanel's
+Node.js Selector points Passenger at by default: it is a shim that requires
+`app.cjs`, so a deploy replaces cPanel's "It works!" placeholder even when that
+setting is left alone. `bun run package:cpanel` writes `dist/stepwise-cpanel.zip`
+holding `app.cjs`, `app.js`, `package.json`, `dist/` and its own `node_modules`; extract it
 into the application root before creating the app, and there is **no install
 step** — shared hosts hit their memory limit running `npm install`. Environment variables:
 `DATABASE_URL` (or `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_PORT`),
