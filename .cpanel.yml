@@ -12,6 +12,8 @@ deployment:
     - /bin/rm -rf "$DEPLOYPATH/dist"
     - /bin/cp -Rf dist "$DEPLOYPATH/dist"
     - /bin/cp -f app.cjs app.js package.json "$DEPLOYPATH/"
+    - /bin/test -f "$DEPLOYPATH/app.cjs" && /bin/test -f "$DEPLOYPATH/package.json" || { echo "The app files are not in $DEPLOYPATH - compare that path with Domains -> Document Root and fix DEPLOYPATH."; exit 1; }
+    - /bin/ls -l "$DEPLOYPATH/app.cjs" "$DEPLOYPATH/app.js" "$DEPLOYPATH/package.json"
     # .htaccess is deliberately not written here: the Node.js Selector owns the
     # application root's .htaccess, and overwriting it drops the Passenger
     # configuration and the environment variables set in Setup Node.js App.
