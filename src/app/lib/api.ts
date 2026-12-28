@@ -79,10 +79,10 @@ export function useApiMutation<TInput, TResult>(run: (input: TInput) => Promise<
   })
 }
 
-export function recordSession(deckId: string, mode: StudyMode, results: SessionResult[], durationMs: number) {
+export function recordSession(id: string, deckId: string, mode: StudyMode, results: SessionResult[], durationMs: number) {
   return api<{ session: { id: string; score: number; total: number; accuracy: number } }>(`/decks/${deckId}/sessions`, {
     method: 'POST',
-    json: { mode, results, durationMs },
+    json: { id, mode, results, durationMs },
   })
 }
 

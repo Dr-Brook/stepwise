@@ -1,5 +1,5 @@
 import { motion } from 'motion/react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { recordSession, useInvalidate } from '../lib/api'
@@ -24,7 +24,7 @@ export function Summary({
 }) {
   const navigate = useNavigate()
   const invalidate = useInvalidate()
-  const [saved, setSaved] = useState<{ accuracy: number } | null>(null)
+  const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
   const correct = results.filter((r) => r.correct).length
   const accuracy = results.length ? Math.round((correct / results.length) * 100) : 0
@@ -34,19 +34,25 @@ export function Summary({
   const elapsedSeconds = Math.round(elapsedMs / 1000)
   const duration = elapsedSeconds < 60 ? `${elapsedSeconds} ${elapsedSeconds === 1 ? 'second' : 'seconds'}` : `${Math.round(elapsedSeconds / 60)} ${Math.round(elapsedSeconds / 60) === 1 ? 'minute' : 'minutes'}`
 
-  useEffect(() => {
-    let cancelled = false
-    recordSession(deckId, mode, results, Date.now() - startedAt)
-      .then((r) => {
-        if (cancelled) return
-        setSaved({ accuracy: r.session.accuracy })
+  const [sessionId] = useState(() => crypto.randomUUID())
+  const started = useRef(false)
+
+  function save() {
+    setError('')
+    recordSession(sessionId, deckId, mode, results, elapsedMs)
+      .then(() => {
+        setSaved(true)
+        // Refresh even if the learner has already left this screen.
         void invalidate('deck', 'decks', 'stats', 'me')
       })
-      .catch((e: Error) => !cancelled && setError(e.message))
-    return () => {
-      cancelled = true
-    }
+      .catch((e: Error) => setError(e.message))
+  }
+
+  useEffect(() => {
     // Record exactly once for this set of results.
+    if (started.current) return
+    started.current = true
+    save()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -77,7 +83,20 @@ export function Summary({
       <h1 className="mt-6 font-serif text-[30px] font-semibold leading-tight">{headline}</h1>
       <p className="mt-1.5 text-[14px] text-muted">Finished in {duration}</p>
       {extra}
-      <p className="mt-3 h-5 text-[13px] text-faint">{error ? <span className="text-danger">{error}</span> : saved ? 'Progress saved' : 'Saving progress'}</p>
+      <p className="mt-3 min-h-5 text-[13px] text-faint" role="status">
+        {error ? (
+          <span className="text-danger">
+            Progress not saved: {error}{' '}
+            <button type="button" onClick={save} className="font-semibold underline">
+              Try again
+            </button>
+          </span>
+        ) : saved ? (
+          'Progress saved'
+        ) : (
+          'Saving progress'
+        )}
+      </p>
       <div className="mt-6 grid w-full grid-cols-2 gap-2">
         <Button onClick={() => navigate(`/decks/${deckId}`)}>Back to deck</Button>
         <Button variant="primary" onClick={onAgain}>

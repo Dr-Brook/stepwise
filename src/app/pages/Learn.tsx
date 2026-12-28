@@ -1,6 +1,6 @@
 import { motion } from 'motion/react'
 import { ArrowRight, Check, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { StudyFrame } from '../components/Shell'
@@ -8,6 +8,7 @@ import { Summary } from '../components/Summary'
 import { shuffle } from '../lib/random'
 import { Button, Spinner } from '../components/ui'
 import { useDeck } from '../lib/api'
+import { useRound } from '../lib/round'
 import { cx } from '../lib/cx'
 import type { Card, SessionResult } from '../../shared/types'
 
@@ -36,15 +37,15 @@ export function Learn() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { data, isLoading } = useDeck(id)
-  const [round, setRound] = useState(0)
-  const questions = useMemo(() => (data ? buildRound(data.cards) : []), [data, round])
+  const { items: questions, redraw } = useRound(id, data?.cards, buildRound)
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
   const [results, setResults] = useState<SessionResult[]>([])
   const [startedAt, setStartedAt] = useState(Date.now())
+  const [ended, setEnded] = useState(false)
 
   const question = questions[index]
-  const done = Boolean(data) && index >= questions.length
+  const done = Boolean(data) && (ended || index >= questions.length)
 
   function pick(option: number) {
     if (picked !== null || !question) return
@@ -62,15 +63,23 @@ export function Learn() {
   }
 
   function restart() {
-    setRound((r) => r + 1)
+    redraw()
+    setEnded(false)
     setIndex(0)
     setPicked(null)
     setResults([])
     setStartedAt(Date.now())
   }
 
+  // Leaving part-way keeps the answers already given.
+  function exit() {
+    if (results.length > 0 && !done) setEnded(true)
+    else navigate(`/decks/${id}`)
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (done) return
       if (picked !== null && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault()
         next()
@@ -98,7 +107,7 @@ export function Learn() {
     <StudyFrame
       title={data.deck.title}
       progress={questions.length ? index / questions.length : 0}
-      onExit={() => navigate(`/decks/${id}`)}
+      onExit={exit}
       right={!done && <span className="text-[13px] tabular-nums text-muted">{score} correct</span>}
     >
       {done ? (

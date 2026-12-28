@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Check, RotateCcw, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { StudyFrame } from '../components/Shell'
@@ -8,6 +8,7 @@ import { Summary } from '../components/Summary'
 import { shuffle } from '../lib/random'
 import { Spinner } from '../components/ui'
 import { useDeck } from '../lib/api'
+import { useRound } from '../lib/round'
 import { cx } from '../lib/cx'
 import type { Card, SessionResult } from '../../shared/types'
 
@@ -15,37 +16,68 @@ export function Flashcards() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { data, isLoading } = useDeck(id)
-  const [round, setRound] = useState(0)
-  const order = useMemo(() => (data ? shuffle(data.cards) : []), [data, round])
-  const [index, setIndex] = useState(0)
+  const { items: order, redraw } = useRound(id, data?.cards, shuffle)
   const [flipped, setFlipped] = useState(false)
+  // Whether this card's answer has been seen; only then can it be marked.
+  const [revealed, setRevealed] = useState(false)
   const [results, setResults] = useState<SessionResult[]>([])
   const [direction, setDirection] = useState<1 | -1>(1)
   const [startedAt, setStartedAt] = useState(Date.now())
+  const [ended, setEnded] = useState(false)
 
+  const index = results.length
   const card: Card | undefined = order[index]
-  const done = Boolean(data) && index >= order.length
+  const done = Boolean(data) && (ended || index >= order.length)
+
+  function flip() {
+    setFlipped((f) => !f)
+    setRevealed(true)
+  }
 
   function answer(correct: boolean) {
-    if (!card) return
+    if (!card || !revealed) return
     setDirection(correct ? 1 : -1)
-    setResults((r) => [...r, { cardId: card.id, correct }])
+    // Two events before a render would otherwise mark this card twice.
+    setResults((r) => (r.length === index ? [...r, { cardId: card.id, correct }] : r))
     setFlipped(false)
-    window.setTimeout(() => setIndex((i) => i + 1), 40)
+    setRevealed(false)
+  }
+
+  /** The buttons under the card. From the keyboard, one pressed too early shows the answer. */
+  function mark(e: MouseEvent<HTMLButtonElement>, correct: boolean) {
+    const fromKeyboard = e.detail === 0
+    // Hand the keyboard back to the shortcuts after a mouse click.
+    if (!fromKeyboard) e.currentTarget.blur()
+    if (revealed) answer(correct)
+    else if (fromKeyboard) flip()
   }
 
   function restart() {
-    setRound((r) => r + 1)
-    setIndex(0)
+    redraw()
     setResults([])
     setFlipped(false)
+    setRevealed(false)
+    setEnded(false)
     setStartedAt(Date.now())
+  }
+
+  // Leaving part-way keeps the answers already given.
+  function exit() {
+    if (results.length > 0 && !done) setEnded(true)
+    else navigate(`/decks/${id}`)
   }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (done) return
-      if (e.key === ' ' || e.key === 'Enter') (e.preventDefault(), setFlipped((f) => !f))
+      if (e.key === ' ' || e.key === 'Enter') {
+        if (e.repeat) return e.preventDefault()
+        // A focused control does its own job.
+        if (e.target instanceof Element && e.target.closest('button, a')) return
+        e.preventDefault()
+        flip()
+      }
+      if (e.repeat) return
       if (e.key === 'ArrowRight') answer(true)
       if (e.key === 'ArrowLeft') answer(false)
     }
@@ -67,7 +99,7 @@ export function Flashcards() {
     <StudyFrame
       title={data.deck.title}
       progress={order.length ? Math.min(1, index / order.length) : 0}
-      onExit={() => navigate(`/decks/${id}`)}
+      onExit={exit}
       right={!done && <span className="text-[13px] tabular-nums text-muted">{Math.min(index + 1, order.length)} of {order.length}</span>}
     >
       {done ? (
@@ -86,7 +118,7 @@ export function Flashcards() {
                   key={card.id}
                   type="button"
                   custom={direction}
-                  onClick={() => setFlipped((f) => !f)}
+                  onClick={flip}
                   variants={{ exit: (d: number) => ({ opacity: 0, x: d * 160, rotate: d * 4, transition: { duration: 0.3 } }) }}
                   initial={{ opacity: 0, x: 0, scale: 0.96 }}
                   animate={{ opacity: 1, x: 0, scale: 1 }}
@@ -110,19 +142,19 @@ export function Flashcards() {
           </div>
 
           <div className="mt-6 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-            <button type="button" onClick={() => answer(false)} className="inline-flex h-12 items-center justify-center gap-2 rounded-[4px] border border-danger/45 bg-surface text-[13.5px] font-semibold text-danger transition-colors hover:border-danger hover:bg-danger-soft">
+            <button type="button" onClick={(e) => mark(e, false)} aria-disabled={!revealed} className="aria-disabled:cursor-default aria-disabled:opacity-45 inline-flex h-12 items-center justify-center gap-2 rounded-[4px] border border-danger/45 bg-surface text-[13.5px] font-semibold text-danger transition-colors hover:border-danger hover:bg-danger-soft">
               <X className="size-4" />
               Still learning
             </button>
-            <button type="button" onClick={() => setFlipped((f) => !f)} aria-label="Flip" className="grid size-12 place-items-center rounded-[4px] border border-line-strong bg-surface text-muted transition-colors hover:border-fg hover:text-fg">
+            <button type="button" onClick={flip} aria-label="Flip" className="grid size-12 place-items-center rounded-[4px] border border-line-strong bg-surface text-muted transition-colors hover:border-fg hover:text-fg">
               <RotateCcw className="size-4" />
             </button>
-            <button type="button" onClick={() => answer(true)} className="inline-flex h-12 items-center justify-center gap-2 rounded-[4px] border border-success/45 bg-surface text-[13.5px] font-semibold text-success transition-colors hover:border-success hover:bg-success-soft">
+            <button type="button" onClick={(e) => mark(e, true)} aria-disabled={!revealed} className="aria-disabled:cursor-default aria-disabled:opacity-45 inline-flex h-12 items-center justify-center gap-2 rounded-[4px] border border-success/45 bg-surface text-[13.5px] font-semibold text-success transition-colors hover:border-success hover:bg-success-soft">
               <Check className="size-4" />
               Got it
             </button>
           </div>
-          <p className="mt-3 text-center text-[11.5px] text-faint">Space flips, arrow keys answer</p>
+          <p className="mt-3 text-center text-[11.5px] text-faint">{revealed ? 'Left arrow: still learning · Right arrow: got it' : 'Recall the answer, then press Space to check it'}</p>
         </div>
       )}
     </StudyFrame>

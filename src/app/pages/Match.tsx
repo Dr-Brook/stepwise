@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 
 import { StudyFrame } from '../components/Shell'
@@ -7,6 +7,7 @@ import { Summary } from '../components/Summary'
 import { shuffle } from '../lib/random'
 import { Spinner } from '../components/ui'
 import { useDeck } from '../lib/api'
+import { useRound } from '../lib/round'
 import { cx } from '../lib/cx'
 import type { Card, SessionResult } from '../../shared/types'
 
@@ -28,15 +29,15 @@ export function Match() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { data, isLoading } = useDeck(id)
-  const [round, setRound] = useState(0)
-  const tiles = useMemo(() => (data ? buildTiles(data.cards) : []), [data, round])
+  const { items: tiles, redraw } = useRound(id, data?.cards, buildTiles)
   const [selected, setSelected] = useState<string | null>(null)
   const [matched, setMatched] = useState<Set<string>>(new Set())
   const [wrong, setWrong] = useState<string[]>([])
   const [misses, setMisses] = useState<Record<string, number>>({})
   const [startedAt, setStartedAt] = useState(Date.now())
   const [elapsed, setElapsed] = useState(0)
-  const done = tiles.length > 0 && matched.size === tiles.length
+  const [ended, setEnded] = useState(false)
+  const done = ended || (tiles.length > 0 && matched.size === tiles.length)
 
   useEffect(() => {
     if (done) return
@@ -63,7 +64,8 @@ export function Match() {
   }
 
   function restart() {
-    setRound((r) => r + 1)
+    redraw()
+    setEnded(false)
     setSelected(null)
     setMatched(new Set())
     setWrong([])
@@ -81,13 +83,20 @@ export function Match() {
   }
 
   const seconds = (elapsed / 1000).toFixed(1)
-  const results: SessionResult[] = [...new Set(tiles.map((t) => t.cardId))].map((cardId) => ({ cardId, correct: (misses[cardId] ?? 0) === 0 }))
+  // A round left early records only the cards that were matched or missed.
+  const attempted = tiles.filter((t) => matched.has(t.key) || misses[t.cardId])
+  const results: SessionResult[] = [...new Set(attempted.map((t) => t.cardId))].map((cardId) => ({ cardId, correct: (misses[cardId] ?? 0) === 0 }))
+
+  function exit() {
+    if (results.length > 0 && !done) setEnded(true)
+    else navigate(`/decks/${id}`)
+  }
 
   return (
     <StudyFrame
       title={data.deck.title}
       progress={tiles.length ? matched.size / tiles.length : 0}
-      onExit={() => navigate(`/decks/${id}`)}
+      onExit={exit}
       right={<span className="text-[14px] font-semibold tabular-nums">{seconds}s</span>}
     >
       {done ? (

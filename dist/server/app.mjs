@@ -1082,6 +1082,36 @@ account.delete("/account/data", async (c) => {
 	return privateJson(c, { ok: true });
 });
 //#endregion
+//#region src/worker/schedule.ts
+var DAY = 864e5;
+/**
+* The next state of a card after one attempt. Mastery and the interval grow only
+* when the card was due (or new): answering it again in the same sitting is
+* recorded, but it is not spaced recall and must not push the review further out.
+* A miss always counts, and makes the card due again at once.
+*/
+function advance(previous, correct, at) {
+	if (!correct) return {
+		...previous,
+		incorrect: previous.incorrect + 1,
+		streak: 0,
+		mastery: Math.max(0, Math.round(previous.mastery * .5)),
+		nextDue: at
+	};
+	const counted = {
+		...previous,
+		correct: previous.correct + 1
+	};
+	if (previous.nextDue !== null && previous.nextDue > at) return counted;
+	const streak = previous.streak + 1;
+	return {
+		...counted,
+		streak,
+		mastery: Math.min(100, previous.mastery + Math.max(10, Math.round((100 - previous.mastery) * .35))),
+		nextDue: at + Math.min(30, Math.pow(2, streak)) * DAY
+	};
+}
+//#endregion
 //#region src/worker/routes/decks.ts
 var decks = new Hono();
 var MODES$1 = /* @__PURE__ */ new Set([
@@ -1089,7 +1119,7 @@ var MODES$1 = /* @__PURE__ */ new Set([
 	"learn",
 	"match"
 ]);
-var DAY = 864e5;
+var ID_CHUNK = 90;
 decks.get("/", async (c) => {
 	return privateJson(c, { items: (await c.get("db").prepare(`${DECK_SELECT} WHERE d.owner_sub = ? ORDER BY COALESCE(d.last_studied_at, d.updated_at) DESC`).bind(now(), c.get("user").sub).all()).results.map(mapDeck) });
 });
@@ -1261,6 +1291,12 @@ decks.get("/:id/cards/:cardId/image", async (c) => {
 		"X-Content-Type-Options": "nosniff"
 	} });
 });
+var sessionReply = (sessionId, score, total) => ({
+	id: sessionId,
+	score,
+	total,
+	accuracy: total ? Math.round(score / total * 100) : 0
+});
 decks.post("/:id/sessions", async (c) => {
 	const db = c.get("db");
 	const owner = c.get("user").sub;
@@ -1270,45 +1306,39 @@ decks.post("/:id/sessions", async (c) => {
 	const results = (input.results ?? []).filter((r) => typeof r.cardId === "string" && typeof r.correct === "boolean").slice(0, 500);
 	if (results.length === 0) return c.json({ error: "Nothing to record." }, 400);
 	if (!await db.prepare(`SELECT id FROM decks WHERE owner_sub = ? AND id = ?`).bind(owner, deckId).first()) return c.json({ error: "Not found." }, 404);
+	const sessionId = typeof input.id === "string" && /^[\w-]{16,64}$/.test(input.id) ? input.id : id();
+	const recorded = await db.prepare(`SELECT score, total FROM sessions WHERE owner_sub = ? AND id = ?`).bind(owner, sessionId).first();
+	if (recorded) return privateJson(c, { session: sessionReply(sessionId, Number(recorded.score), Number(recorded.total)) });
 	const ids = [...new Set(results.map((r) => r.cardId))];
-	const owned = await db.prepare(`SELECT c.id, p.correct, p.incorrect, p.streak, p.mastery FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.owner_sub = ? AND c.deck_id = ? AND c.id IN (${ids.map(() => "?").join(",")})`).bind(owner, deckId, ...ids).all();
-	const byId = new Map(owned.results.map((r) => [r.id, r]));
+	const byId = /* @__PURE__ */ new Map();
+	for (let i = 0; i < ids.length; i += ID_CHUNK) {
+		const chunk = ids.slice(i, i + ID_CHUNK);
+		const owned = await db.prepare(`SELECT c.id, p.correct, p.incorrect, p.streak, p.mastery, p.next_due FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.owner_sub = ? AND c.deck_id = ? AND c.id IN (${chunk.map(() => "?").join(",")})`).bind(owner, deckId, ...chunk).all();
+		for (const row of owned.results) byId.set(row.id, {
+			correct: Number(row.correct ?? 0),
+			incorrect: Number(row.incorrect ?? 0),
+			streak: Number(row.streak ?? 0),
+			mastery: Number(row.mastery ?? 0),
+			nextDue: row.next_due === null ? null : Number(row.next_due)
+		});
+	}
 	const t = now();
 	const statements = [];
 	let score = 0;
-	const seen = /* @__PURE__ */ new Set();
 	for (const r of results) {
-		const row = byId.get(r.cardId);
-		if (!row) continue;
-		seen.add(r.cardId);
+		const previous = byId.get(r.cardId);
+		if (!previous) continue;
 		if (r.correct) score++;
-		const correct = Number(row.correct ?? 0) + (r.correct ? 1 : 0);
-		const incorrect = Number(row.incorrect ?? 0) + (r.correct ? 0 : 1);
-		const streak = r.correct ? Number(row.streak ?? 0) + 1 : 0;
-		const previous = Number(row.mastery ?? 0);
-		const mastery = r.correct ? Math.min(100, previous + Math.max(10, Math.round((100 - previous) * .35))) : Math.max(0, Math.round(previous * .5));
-		const interval = r.correct ? Math.min(30, Math.pow(2, streak)) * DAY : 0;
+		const next = advance(previous, r.correct, t);
 		statements.push(db.prepare(`INSERT INTO card_progress (card_id, owner_sub, deck_id, correct, incorrect, streak, mastery, next_due, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(card_id) DO UPDATE SET correct = excluded.correct, incorrect = excluded.incorrect, streak = excluded.streak, mastery = excluded.mastery, next_due = excluded.next_due, last_seen = excluded.last_seen`).bind(r.cardId, owner, deckId, correct, incorrect, streak, mastery, t + interval, t));
-		byId.set(r.cardId, {
-			id: r.cardId,
-			correct,
-			incorrect,
-			streak,
-			mastery
-		});
+           ON CONFLICT(card_id) DO UPDATE SET correct = excluded.correct, incorrect = excluded.incorrect, streak = excluded.streak, mastery = excluded.mastery, next_due = excluded.next_due, last_seen = excluded.last_seen`).bind(r.cardId, owner, deckId, next.correct, next.incorrect, next.streak, next.mastery, next.nextDue, t));
+		byId.set(r.cardId, next);
 	}
 	const total = results.filter((r) => byId.has(r.cardId)).length;
-	const sessionId = id();
 	statements.push(db.prepare(`INSERT INTO sessions (id, owner_sub, deck_id, mode, score, total, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(sessionId, owner, deckId, input.mode, score, total, Math.max(0, Math.round(Number(input.durationMs) || 0)), t));
 	statements.push(db.prepare(`UPDATE decks SET last_studied_at = ?, last_accessed_at = ?, updated_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, t, t, owner, deckId));
 	for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
-	return privateJson(c, { session: {
-		id: sessionId,
-		score,
-		total,
-		accuracy: total ? Math.round(score / total * 100) : 0
-	} }, 201);
+	return privateJson(c, { session: sessionReply(sessionId, score, total) }, 201);
 });
 //#endregion
 //#region src/worker/routes/transfer.ts
@@ -3218,7 +3248,7 @@ function databaseHint() {
 	const looked = envFilesLoaded.length > 0 ? `Read ${envFilesLoaded.join(", ")}.` : `No .env file was found in ${APP_ROOT}.`;
 	const set = (name) => (process.env[name] ?? "").trim() !== "";
 	let found;
-	if (set("DATABASE_URL")) found = "DATABASE_URL is set but could not be parsed as mysql://user:pass@host/database.";
+	if (set("DATABASE_URL")) found = "DATABASE_URL is set but could not be parsed as mysql://user:pass@host/database — percent-encode the password (a raw @, #, / or % breaks the URL), or remove DATABASE_URL and use DB_HOST/DB_NAME/DB_USER/DB_PASSWORD instead.";
 	else {
 		const missing = DB_VARS.filter((name) => !set(name));
 		found = missing.length === DB_VARS.length ? `None of ${DB_VARS.join(", ")} is set in the process environment.` : missing.length === 0 ? "All four DB_* variables are set." : `Missing: ${missing.join(", ")}.`;
@@ -3535,21 +3565,34 @@ function createDb(pool) {
 		}
 	};
 }
+/**
+* A pool is built while the bundle is loading, so a throw here used to take the
+* whole app down: Passenger then answers 503 with an empty body. Report which
+* setting is wrong (never the value) and run without MySQL instead.
+*/
+function tryPool(label, build) {
+	try {
+		return build();
+	} catch (error) {
+		console.error(`[stepwise] ${label}, so the app is running without MySQL:`, error instanceof Error ? error.message : String(error));
+		return null;
+	}
+}
 /** cPanel prints the database credentials separately; a URL works too. */
 function poolFromEnv(env = process.env) {
 	const url = env.DATABASE_URL ?? env.MYSQL_URL;
-	if (url) return mysql.createPool({
+	if (url) return tryPool("DATABASE_URL could not be parsed (percent-encode the password: a raw @, #, / or % breaks the URL)", () => mysql.createPool({
 		uri: url,
 		connectionLimit: 8,
 		dateStrings: true,
 		charset: "utf8mb4"
-	});
+	}));
 	const host = env.DB_HOST ?? env.MYSQL_HOST;
 	if (!host) return null;
 	const database = env.DB_NAME ?? env.MYSQL_DATABASE;
 	const user = env.DB_USER ?? env.MYSQL_USER;
 	if (!database || !user) return null;
-	return mysql.createPool({
+	return tryPool("DB_HOST/DB_NAME/DB_USER could not build a MySQL pool", () => mysql.createPool({
 		host,
 		port: Number(env.DB_PORT ?? env.MYSQL_PORT ?? 3306),
 		user,
@@ -3558,7 +3601,7 @@ function poolFromEnv(env = process.env) {
 		connectionLimit: 8,
 		dateStrings: true,
 		charset: "utf8mb4"
-	});
+	}));
 }
 //#endregion
 //#region server/index.ts
@@ -3583,7 +3626,16 @@ var env = {
 	ASSETS: { fetch: async () => new Response(null, { status: 404 }) }
 };
 var app = new Hono();
-app.get("/api/health", (c) => c.json({ ok: true }));
+var anyDbSetting = () => [
+	"DATABASE_URL",
+	"MYSQL_URL",
+	"DB_HOST",
+	"MYSQL_HOST"
+].some((name) => (process.env[name] ?? "").trim() !== "");
+app.get("/api/health", (c) => c.json({
+	ok: true,
+	db: pool ? "mysql" : anyDbSetting() ? "unusable" : "missing"
+}));
 app.route("/api/auth", auth);
 var api = new Hono();
 api.use("*", requireDb, requireUser);
