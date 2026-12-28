@@ -17,8 +17,16 @@ concurrency:
   # dist/ could leave the live app pointing at an asset that was not sent yet.
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
+  # Nothing reaches the live site unless the typecheck and tests pass.
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   deploy:
+    needs: checks
     runs-on: ubuntu-latest
     # A hung FTPS session would otherwise hold a runner for the 6-hour default.
     timeout-minutes: 20
@@ -94,6 +102,9 @@ jobs:
           echo "Client entry: $CLIENT_ENTRY"
           # Refuse to mirror an incomplete runtime tree.
           test -d dist/cpanel || { echo "::error::dist/cpanel is missing — the package step did not run."; exit 1; }
+          for file in app.cjs app.js package.json; do
+            test -f "dist/cpanel/$file" || { echo "::error::dist/cpanel/$file is missing."; exit 1; }
+          done
           test -f dist/cpanel/dist/server/app.mjs || { echo "::error::dist/cpanel/dist/server/app.mjs is missing."; exit 1; }
           test -f dist/cpanel/dist/client/index.html || { echo "::error::dist/cpanel/dist/client/index.html is missing."; exit 1; }
           for dep in hono mysql2 @hono/node-server; do
@@ -157,6 +168,8 @@ jobs:
           # re-sends the whole tree and can hit the job cap.
           mirror --reverse --delete --ignore-time --verbose=1 ./dist/cpanel/node_modules "${REMOTE}/node_modules"
           put ./dist/cpanel/app.cjs -o "${REMOTE}/app.cjs"
+          # Replaces the "It works!" placeholder cPanel creates under this name.
+          put ./dist/cpanel/app.js -o "${REMOTE}/app.js"
           put ./dist/cpanel/package.json -o "${REMOTE}/package.json"
           # `mkdir -p` errors when the directory already exists, which is the
           # normal case after the first run, and cmd:fail-exit would then fail an

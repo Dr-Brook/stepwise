@@ -1,4 +1,6 @@
-@import 'tailwindcss';
+/* Scan src only. By default Tailwind also reads the committed dist/, so each build
+   carried classes over from the last one and never came out the same twice. */
+@import 'tailwindcss' source('../src');
 @import '@fontsource-variable/source-sans-3';
 @import '@fontsource-variable/source-serif-4';
 

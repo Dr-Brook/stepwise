@@ -95,6 +95,8 @@ repository-wide, so the workflow deploys to one site at a time.
 
 ### What it does
 
+The typecheck and tests run first (`.github/workflows/checks.yml`); if either
+fails, nothing is uploaded. Then
 `bun install --frozen-lockfile && bun run build:all` → `bun run package:cpanel` →
 `lftp` connects with explicit FTPS and mirrors the packaged `dist/` and
 `node_modules/`, replaces `app.cjs`, `app.js` and `package.json`, then replaces
@@ -166,7 +168,8 @@ Then **Update from Remote → Deploy HEAD Commit → Restart**.
 
 Skipping `bun run build:all` is the classic mistake: the pull succeeds and the
 app restarts, but `dist/` is whatever was last committed, so the browser keeps
-serving the old bundle.
+serving the old bundle. The **Committed build** workflow rebuilds on every push and
+fails when the committed `dist/` does not match the source.
 
 ---
 

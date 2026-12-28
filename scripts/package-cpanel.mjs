@@ -17,6 +17,8 @@ rmSync(zip, { force: true })
 mkdirSync(`${out}/dist`, { recursive: true })
 
 cpSync(`${root}app.cjs`, `${out}/app.cjs`)
+// The name cPanel's selector starts by default; without it the placeholder stays.
+cpSync(`${root}app.js`, `${out}/app.js`)
 
 // No .htaccess in the bundle: the Node.js Selector owns the application root's
 // .htaccess and rewrites it when the app is edited, so shipping one means

@@ -1,0 +1,32 @@
+name: Committed build
+
+# cPanel's Git deploy serves the committed dist/ as it is, so a source change
+# pushed without `bun run build:all` ships the old app and nothing says so.
+# Separate from the FTPS deploy, which builds its own copy and is not affected.
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run build:all
+      - name: The committed dist/ matches the source
+        run: |
+          set -euo pipefail
+          STALE="$(git status --porcelain -- dist)"
+          if [ -n "$STALE" ]; then
+            echo "$STALE"
+            echo "::error::The committed dist/ is out of date. Run 'bun run build:all' and commit dist/client and dist/server."
+            exit 1
+          fi
+          echo "dist/ is up to date."
