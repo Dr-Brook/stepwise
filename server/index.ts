@@ -6,10 +6,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 
 import type { AppContext, Env } from '../src/worker/env'
-import { account } from '../src/worker/routes/account'
-import { decks } from '../src/worker/routes/decks'
-import { transfer } from '../src/worker/routes/transfer'
-import { tutor } from '../src/worker/routes/tutor'
+import { mountRoutes } from '../src/worker/routes'
 import { auth, requireUser } from './auth'
 import { requireDb } from './context'
 import { APP_ROOT, loadEnvFiles } from './env'
@@ -64,10 +61,7 @@ app.route('/api/auth', auth)
 
 const api = new Hono<AppContext>()
 api.use('*', requireDb, requireUser)
-api.route('/', account)
-api.route('/decks', decks)
-api.route('/transfer', transfer)
-api.route('/tutor', tutor)
+mountRoutes(api)
 app.route('/api', api)
 
 if (!env.TUTOR_API_KEY && !env.FIREWORKS_API_KEY && !env.OPENAI_API_KEY) {

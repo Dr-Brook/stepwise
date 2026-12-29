@@ -133,7 +133,7 @@ function streakFrom(days) {
 		longest: Math.max(longest, current)
 	};
 }
-var DAY$1 = 864e5;
+var DAY$2 = 864e5;
 async function readSettings(db, owner) {
 	const row = await db.prepare(`SELECT exam_date, new_per_day FROM users WHERE owner_sub = ?`).bind(owner).first();
 	return {
@@ -143,14 +143,20 @@ async function readSettings(db, owner) {
 }
 /** The start of the exam day (UTC), or null when there is none. */
 var examTime = (settings) => settings.examDate ? Date.parse(`${settings.examDate}T00:00:00Z`) : null;
+/** A real calendar date in YYYY-MM-DD form. */
+function validDate(value) {
+	if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+	const time = Date.parse(`${value}T00:00:00Z`);
+	return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
 /**
 * When the learner's day began. The browser sends its own midnight, because the
 * server only knows UTC; anything that cannot be a midnight near now is ignored.
 */
 function dayStart(value, at) {
 	const time = Number(value);
-	if (value && Number.isFinite(time) && time <= at && time > at - 2 * DAY$1) return time;
-	return at - at % DAY$1;
+	if (value && Number.isFinite(time) && time <= at && time > at - 2 * DAY$2) return time;
+	return at - at % DAY$2;
 }
 async function newCardsSince(db, owner, since) {
 	const row = await db.prepare(`SELECT COUNT(*) AS n FROM card_progress WHERE owner_sub = ? AND first_seen >= ?`).bind(owner, since).first();
@@ -1160,7 +1166,7 @@ account.delete("/account/data", async (c) => {
 });
 //#endregion
 //#region src/worker/schedule.ts
-var DAY = 864e5;
+var DAY$1 = 864e5;
 var MAX_INTERVAL = 30;
 /**
 * The longest a card may wait, in days. With an exam date set, no interval is more
@@ -1169,7 +1175,7 @@ var MAX_INTERVAL = 30;
 */
 function longestInterval(at, examAt) {
 	if (examAt === null || examAt <= at) return MAX_INTERVAL;
-	return Math.min(MAX_INTERVAL, Math.max(1, (examAt - at) / DAY / 2));
+	return Math.min(MAX_INTERVAL, Math.max(1, (examAt - at) / DAY$1 / 2));
 }
 /**
 * The next state of a card after one attempt. Mastery and the interval grow only
@@ -1199,7 +1205,7 @@ function advance(previous, correct, at, mode = "flashcards", examAt = null) {
 	if (mode === "match") return {
 		...counted,
 		mastery: Math.min(100, previous.mastery + Math.round(gain / 4)),
-		nextDue: at + DAY
+		nextDue: at + DAY$1
 	};
 	const share = mode === "learn" ? .5 : 1;
 	const streak = previous.streak + 1;
@@ -1208,7 +1214,7 @@ function advance(previous, correct, at, mode = "flashcards", examAt = null) {
 		...counted,
 		streak,
 		mastery: Math.min(100, previous.mastery + Math.round(gain * share)),
-		nextDue: Math.round(at + Math.min(days, longestInterval(at, examAt)) * DAY)
+		nextDue: Math.round(at + Math.min(days, longestInterval(at, examAt)) * DAY$1)
 	};
 }
 //#endregion
@@ -1482,6 +1488,70 @@ decks.post("/:id/sessions", async (c) => {
 	if (recorded === null) return c.json({ error: "Nothing to record." }, 400);
 	if (recorded === "gap") return c.json({ error: "Earlier answers in this round are missing." }, 409);
 	return privateJson(c, { session: recorded.session }, recorded.created ? 201 : 200);
+});
+//#endregion
+//#region src/worker/routes/study.ts
+var study = new Hono();
+var DAY = 864e5;
+/** One sitting. Anything left over is still due, and is offered in the next round. */
+var SITTING = 60;
+var MISSED = 20;
+var isNew = `p.next_due IS NULL`;
+study.get("/today", async (c) => {
+	const db = c.get("db");
+	const owner = c.get("user").sub;
+	const t = now();
+	const settings = await readSettings(db, owner);
+	const introduced = await newCardsSince(db, owner, dayStart(c.req.query("dayStart"), t));
+	const allowance = Math.max(0, settings.newPerDay - introduced);
+	const count = (where, ...args) => db.prepare(`SELECT COUNT(*) AS n FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.owner_sub = ? AND ${where}`).bind(owner, ...args).first();
+	const due = Number((await count(`p.next_due <= ?`, t))?.n ?? 0);
+	const unseen = Number((await count(isNew))?.n ?? 0);
+	const reviews = await db.prepare(`${CARD_SELECT} WHERE c.owner_sub = ? AND p.next_due <= ? ORDER BY p.next_due ASC, c.id ASC LIMIT ${SITTING}`).bind(owner, t).all();
+	const room = Math.min(allowance, SITTING - reviews.results.length);
+	const fresh = room > 0 ? (await db.prepare(`${CARD_SELECT} WHERE c.owner_sub = ? AND ${isNew} ORDER BY c.position ASC, c.deck_id ASC LIMIT ${room}`).bind(owner).all()).results : [];
+	return privateJson(c, {
+		cards: [...reviews.results, ...fresh].map(mapCard),
+		due,
+		unseen,
+		newToday: Math.min(allowance, unseen)
+	});
+});
+study.get("/missed", async (c) => {
+	return privateJson(c, { cards: (await c.get("db").prepare(`${MISSED_SELECT} LIMIT ${MISSED}`).bind(c.get("user").sub).all()).results.map(mapCard) });
+});
+study.post("/sessions", async (c) => {
+	const input = await c.req.json();
+	const recorded = await recordAnswers(c.get("db"), c.get("user").sub, null, {
+		...input,
+		mode: "review"
+	});
+	if (recorded === null) return c.json({ error: "Nothing to record." }, 400);
+	if (recorded === "gap") return c.json({ error: "Earlier answers in this round are missing." }, 409);
+	return privateJson(c, { session: recorded.session }, recorded.created ? 201 : 200);
+});
+study.patch("/settings", async (c) => {
+	const db = c.get("db");
+	const owner = c.get("user").sub;
+	const input = await c.req.json();
+	const settings = await readSettings(db, owner);
+	if (input.examDate !== void 0) {
+		if (input.examDate !== null && !validDate(input.examDate)) return c.json({ error: "Choose a valid exam date." }, 400);
+		settings.examDate = input.examDate;
+	}
+	if (input.newPerDay !== void 0) {
+		if (typeof input.newPerDay !== "number" || !Number.isInteger(input.newPerDay) || input.newPerDay < 0 || input.newPerDay > 200) return c.json({ error: `Choose between 0 and 200 new cards a day.` }, 400);
+		settings.newPerDay = input.newPerDay;
+	}
+	const statements = [db.prepare(`UPDATE users SET exam_date = ?, new_per_day = ? WHERE owner_sub = ?`).bind(settings.examDate, settings.newPerDay, owner)];
+	const t = now();
+	const examAt = examTime(settings);
+	if (examAt !== null && examAt > t) {
+		const share = longestInterval(t, examAt) / 30;
+		statements.push(db.prepare(`UPDATE card_progress SET next_due = ROUND(? + (next_due - ?) * ?) WHERE owner_sub = ? AND next_due >= ? AND next_due <= ?`).bind(t, t, share, owner, examAt, t + 30 * DAY));
+	}
+	await db.batch(statements);
+	return privateJson(c, settings);
 });
 //#endregion
 //#region src/worker/routes/transfer.ts
@@ -3233,6 +3303,16 @@ tutor.post("/chat", async (c) => {
 	});
 });
 //#endregion
+//#region src/worker/routes/index.ts
+/** Every signed-in route. Both servers mount this one list, so neither can miss one. */
+function mountRoutes(api) {
+	api.route("/", account);
+	api.route("/decks", decks);
+	api.route("/study", study);
+	api.route("/transfer", transfer);
+	api.route("/tutor", tutor);
+}
+//#endregion
 //#region server/env.ts
 var APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 /** Files that were actually read, so the 503 can say where it looked. */
@@ -3789,10 +3869,7 @@ app.get("/api/health", (c) => c.json({
 app.route("/api/auth", auth);
 var api = new Hono();
 api.use("*", requireDb, requireUser);
-api.route("/", account);
-api.route("/decks", decks);
-api.route("/transfer", transfer);
-api.route("/tutor", tutor);
+mountRoutes(api);
 app.route("/api", api);
 if (!env.TUTOR_API_KEY && !env.FIREWORKS_API_KEY && !env.OPENAI_API_KEY) console.log("[stepwise] no tutor API key set; the Tutor page will explain what to add");
 app.use("*", async (c, next) => {

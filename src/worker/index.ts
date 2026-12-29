@@ -3,11 +3,7 @@ import { Hono } from 'hono'
 import { authMode, getAuth, requireUser } from './auth'
 import { requireDb } from './db'
 import type { AppContext, Env } from './env'
-import { account } from './routes/account'
-import { decks } from './routes/decks'
-import { study } from './routes/study'
-import { transfer } from './routes/transfer'
-import { tutor } from './routes/tutor'
+import { mountRoutes } from './routes'
 
 const app = new Hono<AppContext>()
 
@@ -19,11 +15,7 @@ app.get('/api/health', (c) => c.json({ ok: true }))
 
 const api = new Hono<AppContext>()
 api.use('*', requireUser, requireDb)
-api.route('/', account)
-api.route('/decks', decks)
-api.route('/study', study)
-api.route('/transfer', transfer)
-api.route('/tutor', tutor)
+mountRoutes(api)
 app.route('/api', api)
 
 app.onError((error, c) => {
