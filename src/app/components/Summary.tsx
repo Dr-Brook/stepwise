@@ -1,31 +1,31 @@
 import { motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { recordSession, useInvalidate } from '../lib/api'
+import { useInvalidate } from '../lib/api'
+import type { Recorder } from '../lib/recorder'
 import { Button } from './ui'
-import type { SessionResult, StudyMode } from '../../shared/types'
+import type { SessionResult } from '../../shared/types'
 
-/** End-of-round screen. Records the session once, then shows the result. */
+/** End-of-round screen. The answers were saved along the way; this waits for the last. */
 export function Summary({
-  deckId,
-  mode,
   results,
-  startedAt,
+  recorder,
   onAgain,
   extra,
+  back = { to: '/', label: 'Back to library' },
 }: {
-  deckId: string
-  mode: StudyMode
   results: SessionResult[]
-  startedAt: number
+  recorder: Recorder
   onAgain: () => void
   extra?: React.ReactNode
+  back?: { to: string; label: string }
 }) {
   const navigate = useNavigate()
   const invalidate = useInvalidate()
-  const [saved, setSaved] = useState(false)
-  const [error, setError] = useState('')
+  // The next round is drawn from the refreshed due dates, so it waits for them.
+  const [ready, setReady] = useState(false)
+  const { saved, error, startedAt } = recorder
   const correct = results.filter((r) => r.correct).length
   const accuracy = results.length ? Math.round((correct / results.length) * 100) : 0
   // Freeze the clock when the round ends; a live Date.now() would keep counting
@@ -34,27 +34,17 @@ export function Summary({
   const elapsedSeconds = Math.round(elapsedMs / 1000)
   const duration = elapsedSeconds < 60 ? `${elapsedSeconds} ${elapsedSeconds === 1 ? 'second' : 'seconds'}` : `${Math.round(elapsedSeconds / 60)} ${Math.round(elapsedSeconds / 60) === 1 ? 'minute' : 'minutes'}`
 
-  const [sessionId] = useState(() => crypto.randomUUID())
-  const started = useRef(false)
-
-  function save() {
-    setError('')
-    recordSession(sessionId, deckId, mode, results, elapsedMs)
-      .then(() => {
-        setSaved(true)
-        // Refresh even if the learner has already left this screen.
-        void invalidate('deck', 'decks', 'stats', 'me')
-      })
-      .catch((e: Error) => setError(e.message))
-  }
-
   useEffect(() => {
-    // Record exactly once for this set of results.
-    if (started.current) return
-    started.current = true
-    save()
+    if (!saved) return
+    let left = false
+    void invalidate('deck', 'decks', 'stats', 'me', 'study').finally(() => {
+      if (!left) setReady(true)
+    })
+    return () => {
+      left = true
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [saved])
 
   const headline = accuracy === 100 ? 'Perfect round' : accuracy >= 80 ? 'Nicely done' : accuracy >= 50 ? 'Getting there' : 'Keep going'
 
@@ -87,7 +77,7 @@ export function Summary({
         {error ? (
           <span className="text-danger">
             Progress not saved: {error}{' '}
-            <button type="button" onClick={save} className="font-semibold underline">
+            <button type="button" onClick={recorder.retry} className="font-semibold underline">
               Try again
             </button>
           </span>
@@ -98,8 +88,8 @@ export function Summary({
         )}
       </p>
       <div className="mt-6 grid w-full grid-cols-2 gap-2">
-        <Button onClick={() => navigate(`/decks/${deckId}`)}>Back to deck</Button>
-        <Button variant="primary" onClick={onAgain}>
+        <Button onClick={() => navigate(back.to)}>{back.label}</Button>
+        <Button variant="primary" onClick={onAgain} loading={!ready && !error}>
           Go again
         </Button>
       </div>

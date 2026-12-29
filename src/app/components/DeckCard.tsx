@@ -27,7 +27,7 @@ export function DeckRow({ deck }: { deck: Deck }) {
         {due ? (
           <span className="bg-mark px-1.5 py-0.5 text-[11.5px] font-semibold tabular-nums text-fg">{deck.dueCount} due</span>
         ) : (
-          <span className="text-[12px] tabular-nums text-faint">—</span>
+          <span className="text-[12px] tabular-nums text-faint">{deck.newCount > 0 ? `${deck.newCount} new` : '—'}</span>
         )}
       </div>
 

@@ -38,14 +38,21 @@ only ever reflect real study sessions.
 - `src/worker/` is the Hono API. `db.ts` owns the schema (created on first
   request) and the streak maths, `seed.ts` the USMLE Step 1 starter decks,
   `auth.ts` the Freebuff integration and the loopback-only development user,
-  `routes/decks.ts` decks, cards, images and session recording (where mastery
-  and due dates are updated), `routes/account.ts` the profile and stats.
+  `routes/decks.ts` decks, cards and images, `routes/study.ts` the daily mixed
+  review, most-missed cards and study plan, `routes/account.ts` the profile and
+  stats. `record.ts` saves answers as they are given; `schedule.ts` turns each one
+  into mastery and a due date, with less credit for Learn and Match than for
+  recall, and no interval past half the time left before the exam.
 - `src/app/content/guide.ts` holds the how-to-study chapters shown at `/guide`.
   Each chapter is plain data, so new chapters can be appended without touching
   the page components in `pages/Guide.tsx`.
 - `src/app/` is the React app. `pages/Flashcards.tsx`, `Learn.tsx` and
-  `Match.tsx` are the study modes; each ends in `components/Summary.tsx`,
-  which records the session once. `components/ui.tsx` holds the primitives.
+  `Match.tsx` are the study modes and `Study.tsx` the rounds that mix decks. Each
+  saves through `lib/recorder.ts` and ends in `components/Summary.tsx`.
+  `lib/question.ts` writes Learn's questions and picks their wrong options.
+  `components/ui.tsx` holds the primitives.
+- `src/app/content/vignettes.ts` holds Learn's clinical vignettes. Each restates
+  one starter card and may use only the facts on it.
 - `src/styles.css` holds the design tokens. Everything rounded is a squircle
   via `corner-shape`; true circles use the `round` class.
 

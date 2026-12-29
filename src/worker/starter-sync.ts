@@ -9,7 +9,7 @@ import { decks, FILING, type SeedDeck } from './seed'
 // A card's identity is its prompt. That is what lets a definition edit update the
 // row a learner has been studying, so mastery, due dates and history stay attached.
 // A hand-written id per card would also survive a reworded prompt, but it means an
-// id on all 488 cards and one forgotten edit silently merges two cards' progress,
+// id on all 520 cards and one forgotten edit silently merges two cards' progress,
 // so a reworded prompt is treated as a new card instead.
 function fingerprint(text: string): string {
   let h = 0x811c9dc5

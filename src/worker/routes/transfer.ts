@@ -4,6 +4,7 @@ import type { BackupImage, BackupRestoreResult, LibraryBackup, StudyMode } from 
 import { privateJson } from '../auth'
 import { id, now } from '../db'
 import type { AppContext } from '../env'
+import { MIXED } from '../record'
 
 // Moving a library between deployments: the Freebuff site keeps its data in D1,
 // the cPanel one in MySQL, so neither can read the other's database. Both run
@@ -18,7 +19,7 @@ const MAX_DECKS = 5_000
 const MAX_CARDS = 60_000
 const MAX_IMAGE_CHARS = 24 * 1024 * 1024
 const CHUNK = 40
-const MODES = new Set<StudyMode>(['flashcards', 'learn', 'match'])
+const MODES = new Set<StudyMode>(['flashcards', 'learn', 'match', 'review'])
 
 type Row = Record<string, unknown>
 
@@ -261,7 +262,7 @@ transfer.post('/import', async (c) => {
 
   let sessions = 0
   for (const session of backup.sessions) {
-    const deckId = deckIds.get(session.deckId)
+    const deckId = session.deckId === MIXED ? MIXED : deckIds.get(session.deckId)
     if (!deckId) continue
     statements.push(
       db

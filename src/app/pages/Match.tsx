@@ -5,8 +5,9 @@ import { useNavigate, useParams } from 'react-router'
 import { StudyFrame } from '../components/Shell'
 import { Summary } from '../components/Summary'
 import { shuffle } from '../lib/random'
-import { Spinner } from '../components/ui'
+import { NothingToStudy, StudyLoading } from '../components/StudyState'
 import { useDeck } from '../lib/api'
+import { useRecorder } from '../lib/recorder'
 import { useRound } from '../lib/round'
 import { cx } from '../lib/cx'
 import type { Card, SessionResult } from '../../shared/types'
@@ -28,22 +29,29 @@ function buildTiles(cards: Card[]): Tile[] {
 export function Match() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { data, isLoading } = useDeck(id)
-  const { items: tiles, redraw } = useRound(id, data?.cards, buildTiles)
+  const { data, isFetching, error } = useDeck(id)
+  const { items: tiles, ready, redraw } = useRound(String(id), isFetching ? undefined : data?.cards, buildTiles)
   const [selected, setSelected] = useState<string | null>(null)
   const [matched, setMatched] = useState<Set<string>>(new Set())
   const [wrong, setWrong] = useState<string[]>([])
-  const [misses, setMisses] = useState<Record<string, number>>({})
+  // One result per card, in the order they were settled: a miss on the first wrong
+  // pairing, otherwise a match.
+  const [results, setResults] = useState<SessionResult[]>([])
+  const recorder = useRecorder(id ?? '', 'match', results)
   const [startedAt, setStartedAt] = useState(Date.now())
   const [elapsed, setElapsed] = useState(0)
   const [ended, setEnded] = useState(false)
   const done = ended || (tiles.length > 0 && matched.size === tiles.length)
 
   useEffect(() => {
-    if (done) return
+    if (done || !ready) return
     const t = window.setInterval(() => setElapsed(Date.now() - startedAt), 100)
     return () => window.clearInterval(t)
-  }, [done, startedAt])
+  }, [done, ready, startedAt])
+
+  function settle(cardIds: string[], correct: boolean) {
+    setResults((r) => [...r, ...[...new Set(cardIds)].filter((cardId) => !r.some((x) => x.cardId === cardId)).map((cardId) => ({ cardId, correct }))])
+  }
 
   function tap(tile: Tile) {
     if (matched.has(tile.key) || wrong.length) return
@@ -51,11 +59,13 @@ export function Match() {
     if (selected === tile.key) return setSelected(null)
     const other = tiles.find((t) => t.key === selected)!
     if (other.cardId === tile.cardId && other.side !== tile.side) {
+      // The last pair is the only one left, so matching it shows nothing.
+      if (tiles.length - matched.size > 2) settle([tile.cardId], true)
       setMatched((m) => new Set([...m, selected, tile.key]))
       setSelected(null)
     } else {
       setWrong([selected, tile.key])
-      setMisses((m) => ({ ...m, [other.cardId]: (m[other.cardId] ?? 0) + 1, [tile.cardId]: (m[tile.cardId] ?? 0) + 1 }))
+      settle([other.cardId, tile.cardId], false)
       window.setTimeout(() => {
         setWrong([])
         setSelected(null)
@@ -64,28 +74,22 @@ export function Match() {
   }
 
   function restart() {
+    recorder.reset()
     redraw()
     setEnded(false)
     setSelected(null)
     setMatched(new Set())
     setWrong([])
-    setMisses({})
+    setResults([])
     setStartedAt(Date.now())
     setElapsed(0)
   }
 
-  if (isLoading || !data) {
-    return (
-      <div className="grid min-h-screen place-items-center">
-        <Spinner />
-      </div>
-    )
-  }
+  const back = { to: `/decks/${id}`, label: 'Back to deck' }
+  if (!data || !ready) return <StudyLoading error={error} back={back} />
+  if (tiles.length < 6) return <NothingToStudy title="Not enough cards" detail="Match needs at least 3 cards." back={back} />
 
   const seconds = (elapsed / 1000).toFixed(1)
-  // A round left early records only the cards that were matched or missed.
-  const attempted = tiles.filter((t) => matched.has(t.key) || misses[t.cardId])
-  const results: SessionResult[] = [...new Set(attempted.map((t) => t.cardId))].map((cardId) => ({ cardId, correct: (misses[cardId] ?? 0) === 0 }))
 
   function exit() {
     if (results.length > 0 && !done) setEnded(true)
@@ -101,12 +105,16 @@ export function Match() {
     >
       {done ? (
         <Summary
-          deckId={data.deck.id}
-          mode="match"
           results={results}
-          startedAt={startedAt}
+          recorder={recorder}
           onAgain={restart}
-          extra={<p className="mt-2 font-serif text-[22px] font-semibold tabular-nums">{(elapsed / 1000).toFixed(1)} seconds</p>}
+          back={back}
+          extra={
+            <>
+              <p className="mt-2 font-serif text-[22px] font-semibold tabular-nums">{(elapsed / 1000).toFixed(1)} seconds</p>
+              {results.length * 2 < matched.size && <p className="mt-1 text-[12.5px] text-muted">The last pair is not scored, since it was the only one left.</p>}
+            </>
+          }
         />
       ) : (
         <div className="flex flex-1 flex-col">

@@ -1,8 +1,9 @@
 import { Hono } from 'hono'
 
 import { authMode, privateJson } from '../auth'
-import { mapSession, now, streakFrom } from '../db'
+import { MISSED_SELECT, mapCard, mapSession, now, streakFrom } from '../db'
 import type { AppContext } from '../env'
+import { dayStart, newCardsSince, readSettings } from '../settings'
 import { clearUser, seedUser, syncStarterDecks } from '../starter-sync'
 import type { Me, Stats } from '../../shared/types'
 
@@ -34,10 +35,14 @@ account.get('/me', async (c) => {
     console.error('[stepwise] starter content refresh failed', error)
   }
   const mode = authMode(c.env, c.req.raw)
+  const settings = await readSettings(db, user.sub)
+  const t = now()
   const body: Me = {
     user: { sub: user.sub, name: user.name, email: user.email, picture: user.picture },
     streak: streakFrom(await sessionDays(db, user.sub)).current,
     seeded: Boolean(row.seeded_at),
+    settings,
+    newLeftToday: Math.max(0, settings.newPerDay - (await newCardsSince(db, user.sub, dayStart(c.req.query('dayStart'), t)))),
     capabilities: {
       database: true,
       files: Boolean(c.env.FILES),
@@ -52,7 +57,7 @@ account.get('/stats', async (c) => {
   const db = c.get('db')
   const owner = c.get('user').sub
   const since = now() - 84 * 86_400_000
-  const [totals, mastered, cards, days, recent, decks] = await db.batch([
+  const [totals, mastered, cards, days, recent, decks, missed] = await db.batch([
     db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(duration_ms), 0) AS ms FROM sessions WHERE owner_sub = ?`).bind(owner),
     db.prepare(`SELECT COUNT(*) AS n FROM card_progress WHERE owner_sub = ? AND mastery >= 80`).bind(owner),
     db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE owner_sub = ?`).bind(owner),
@@ -70,6 +75,7 @@ account.get('/stats', async (c) => {
          FROM decks d WHERE d.owner_sub = ? ORDER BY mastery DESC`,
       )
       .bind(owner),
+    db.prepare(`${MISSED_SELECT} LIMIT 10`).bind(owner),
   ])
 
   const byDay = new Map((days.results as { day: string; n: number; s: number; t: number }[]).map((r) => [r.day, r]))
@@ -93,6 +99,7 @@ account.get('/stats', async (c) => {
     minutes: Math.round(Number((totals.results[0] as { ms: number }).ms) / 60_000),
     days: series,
     recent: (recent.results as Record<string, unknown>[]).map(mapSession),
+    missed: (missed.results as Record<string, unknown>[]).map(mapCard),
     decks: (decks.results as { id: string; title: string; hue: number; card_count: number; mastery: number }[]).map((d) => ({
       id: d.id,
       title: d.title,

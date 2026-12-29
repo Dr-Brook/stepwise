@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 
-import type { Card, Deck, Me, Session, SessionResult, Stats, StudyMode, TutorMessage, TutorReply } from '../../shared/types'
+import type { Card, Deck, Me, Session, SessionResult, Stats, StudyMode, StudyQueue, StudySettings, TutorMessage, TutorReply } from '../../shared/types'
 
 export class ApiError extends Error {
   constructor(
@@ -39,7 +39,10 @@ export async function api<T>(path: string, init?: RequestInit & { json?: unknown
   return (await response.json()) as T
 }
 
-export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<Me>('/me'), retry: false, staleTime: 60_000 })
+/** Local midnight: the server only knows UTC, and a day's new cards are the learner's. */
+const dayStart = () => new Date().setHours(0, 0, 0, 0)
+
+export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => api<Me>(`/me?dayStart=${dayStart()}`), retry: false, staleTime: 60_000 })
 export const useDecks = () => useQuery({ queryKey: ['decks'], queryFn: () => api<{ items: Deck[] }>('/decks') })
 /**
  * Loads a deck and records that it is the last one opened. The write is best
@@ -79,10 +82,20 @@ export function useApiMutation<TInput, TResult>(run: (input: TInput) => Promise<
   })
 }
 
-export function recordSession(id: string, deckId: string, mode: StudyMode, results: SessionResult[], durationMs: number) {
-  return api<{ session: { id: string; score: number; total: number; accuracy: number } }>(`/decks/${deckId}/sessions`, {
+// A round is drawn from these, so each visit asks again rather than using a copy
+// from before the last round.
+const FRESH = { staleTime: 0, gcTime: 0 }
+export const useToday = (enabled = true) => useQuery({ queryKey: ['study', 'today'], queryFn: () => api<StudyQueue>(`/study/today?dayStart=${dayStart()}`), enabled, ...FRESH })
+export const useMissed = (enabled = true) => useQuery({ queryKey: ['study', 'missed'], queryFn: () => api<{ cards: Card[] }>('/study/missed'), enabled, ...FRESH })
+export const saveSettings = (settings: StudySettings) => api<StudySettings>('/study/settings', { method: 'PATCH', json: settings })
+
+/** Sends some of a round's answers. `offset` is how many came before them. A null deck is a mixed round. */
+export function recordAnswers(id: string, deckId: string | null, mode: StudyMode, results: SessionResult[], offset: number, durationMs: number) {
+  return api<{ session: { id: string; score: number; total: number; accuracy: number } }>(deckId === null ? '/study/sessions' : `/decks/${deckId}/sessions`, {
     method: 'POST',
-    json: { id, mode, results, durationMs },
+    json: { id, mode, results, offset, durationMs },
+    // Lets an answer given just before the tab closes still arrive.
+    keepalive: results.length < 100,
   })
 }
 

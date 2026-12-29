@@ -7,6 +7,7 @@ import { ImportAnkiDialog } from '../components/ImportAnki'
 import { Button, buttonClass, Dialog, EmptyState, Field, Input, Skeleton, Textarea, useFieldId, useToast } from '../components/ui'
 import { parseCards } from '../lib/cards'
 import { api, useApiMutation, useDecks, useMe } from '../lib/api'
+import { daysUntil } from '../lib/format'
 import { TRACK, type Deck } from '../../shared/types'
 
 const SECTIONS = ['Section I', 'Section II', 'Section III', 'AnKing', 'Your own']
@@ -23,14 +24,25 @@ export function Library() {
   const decks = data?.items ?? []
   const groups = SECTIONS.map((section) => ({ section, decks: decks.filter((d) => (d.section ?? 'Your own') === section) })).filter((g) => g.decks.length > 0)
   const due = decks.reduce((n, d) => n + d.dueCount, 0)
-  // The card continues the last deck opened. The rest of the library keeps the
+  const unseen = decks.reduce((n, d) => n + d.newCount, 0)
+  const newToday = Math.min(unseen, me?.newLeftToday ?? 0)
+  const queued = due + newToday
+  const perDay = me?.settings.newPerDay ?? 0
+  const daysLeft = me?.settings.examDate ? daysUntil(me.settings.examDate) : null
+  const exam = daysLeft === null || daysLeft < 0 ? null : daysLeft === 0 ? 'Exam today' : `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} to your exam`
+  const daysOfNew = perDay > 0 ? Math.ceil(unseen / perDay) : Infinity
+  const pace =
+    daysLeft !== null && daysLeft > 0 && unseen > 0 && daysOfNew > daysLeft
+      ? `At ${perDay} new cards a day you would not see all ${unseen} before the exam. ${Math.ceil(unseen / daysLeft)} a day would cover them.`
+      : null
+  // The link continues the last deck opened. The rest of the library keeps the
   // API's last-studied order, so pick the card locally.
   const next = [...decks].sort((a, b) => {
     const recency = (deck: Deck) => deck.lastAccessedAt ?? deck.lastStudiedAt ?? deck.updatedAt
     return recency(b) - recency(a)
   })[0]
   const nextHref = next ? (next.cardCount === 0 ? `/decks/${next.id}` : next.cardCount < 4 ? `/decks/${next.id}/flashcards` : `/decks/${next.id}/learn`) : ''
-  const nextLabel = next ? (next.cardCount === 0 ? 'Open deck' : next.cardCount < 4 ? 'Review flashcards' : 'Start session') : ''
+  const nextLabel = next ? (next.cardCount === 0 ? 'Open deck' : next.cardCount < 4 ? 'Flashcards' : 'Multiple choice') : ''
   const first = me?.user.name?.split(' ')[0]
   const hour = new Date().getHours()
 
@@ -43,7 +55,7 @@ export function Library() {
             {hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}
             {first ? `, ${first}` : ''}
           </h1>
-          <p className="mt-2 text-[14px] text-muted">{due > 0 ? `${due} ${due === 1 ? 'card is' : 'cards are'} due for review.` : 'Nothing due. A good day to learn something new.'}</p>
+          <p className="mt-2 text-[14px] text-muted">{due > 0 ? `${due} ${due === 1 ? 'card is' : 'cards are'} due for review.` : newToday > 0 ? 'No reviews due. A good day to learn something new.' : 'Nothing due.'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setImporting(true)}>
@@ -57,32 +69,47 @@ export function Library() {
         </div>
       </header>
 
-      {next && (
+      {decks.length > 0 && (
         <section className="mt-6 grid border border-line bg-surface sm:grid-cols-[minmax(0,1fr)_auto]">
           <div className="p-5 sm:p-6">
-            <p className="text-[11.5px] font-semibold text-muted">{next.cardCount === 0 ? 'New deck' : next.dueCount > 0 ? 'Next up' : 'Keep it fresh'}</p>
-            <h2 className="mt-1 font-serif text-[26px] font-semibold leading-tight">{next.title}</h2>
+            <p className="text-[11.5px] font-semibold text-muted">{exam ?? 'Mixed review'}</p>
+            <h2 className="mt-1 font-serif text-[26px] font-semibold leading-tight">{queued > 0 ? 'Study today' : 'All caught up'}</h2>
             <p className="mt-1.5 text-[13.5px] text-muted">
-              {next.cardCount === 0
-                ? 'No cards yet'
-                : `${next.dueCount > 0 ? `${next.dueCount} cards due` : `${next.cardCount} cards`} · about ${Math.max(2, Math.ceil((next.dueCount || next.cardCount) / 5))} minutes`}
+              {queued > 0 ? `Every deck mixed together · about ${Math.max(2, Math.ceil(queued / 5))} minutes` : unseen > 0 ? `${unseen} new cards are still to come. The daily limit is in Settings.` : 'Nothing is due in any deck.'}
             </p>
-            <Link to={nextHref} className={buttonClass({ variant: 'primary', className: 'mt-5' })}>
-              {nextLabel}
-              <ArrowRight className="size-4" />
-            </Link>
+            {queued > 0 && (
+              <Link to="/study" className={buttonClass({ variant: 'primary', className: 'mt-5' })}>
+                Start review
+                <ArrowRight className="size-4" />
+              </Link>
+            )}
+            {pace && <p className="mt-4 max-w-[460px] text-[12.5px] leading-relaxed text-muted">{pace}</p>}
           </div>
-          <div className="flex items-end justify-between gap-6 border-t border-line px-5 py-4 sm:min-w-[220px] sm:flex-col sm:items-start sm:justify-end sm:border-l sm:border-t-0 sm:px-7 sm:py-6">
-            <div>
-              <p className="highlight inline-block font-serif text-[52px] font-semibold leading-none tabular-nums">{due}</p>
-              <p className="mt-1 text-[11.5px] font-medium text-muted">cards due today</p>
+          <div className="grid grid-cols-2 border-t border-line sm:min-w-[260px] sm:border-l sm:border-t-0">
+            <div className="flex flex-col justify-end px-5 py-4 sm:py-6">
+              <p className="self-start font-serif text-[44px] font-semibold leading-none tabular-nums">
+                <span className={due > 0 ? 'highlight' : undefined}>{due}</span>
+              </p>
+              <p className="mt-1 text-[11.5px] font-medium text-muted">due for review</p>
             </div>
-            <p className="text-[11.5px] leading-relaxed text-faint sm:max-w-[150px]">{due > 0 ? 'Spacing works best in short, regular sessions.' : 'All caught up.'}</p>
+            <div className="flex flex-col justify-end border-l border-line px-5 py-4 sm:py-6">
+              <p className="font-serif text-[44px] font-semibold leading-none tabular-nums">{newToday}</p>
+              <p className="mt-1 text-[11.5px] font-medium text-muted">new today</p>
+            </div>
           </div>
         </section>
       )}
 
-      <Link to="/guide" className="group mt-3 flex items-center gap-2.5 border-b border-line py-3 text-[13.5px]">
+      {next && (
+        <Link to={nextHref} className="group mt-3 flex items-center gap-2.5 border-b border-line py-3 text-[13.5px]">
+          <BookOpen className="size-4 shrink-0 text-accent" />
+          <span className="truncate font-semibold">Continue {next.title}</span>
+          <span className="hidden text-muted md:inline">{nextLabel}</span>
+          <ArrowRight className="ml-auto size-4 shrink-0 text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-fg" />
+        </Link>
+      )}
+
+      <Link to="/guide" className="group flex items-center gap-2.5 border-b border-line py-3 text-[13.5px]">
         <Compass className="size-4 shrink-0 text-accent" />
         <span className="font-semibold">How to study for {TRACK}</span>
         <span className="hidden text-muted md:inline">Start early, annotate, test, prime, review.</span>

@@ -10,8 +10,8 @@ import { parseCards } from '../lib/cards'
 import type { Card } from '../../shared/types'
 
 const modes = [
-  { key: 'flashcards', label: 'Flashcards', detail: 'Flip through and sort what you know', icon: Layers },
-  { key: 'learn', label: 'Learn', detail: 'Multiple choice, focused on weak cards', icon: Brain },
+  { key: 'flashcards', label: 'Flashcards', detail: 'Recall what is due, plus today’s new cards', icon: Layers },
+  { key: 'learn', label: 'Learn', detail: 'Exam-style multiple choice, focused on weak cards', icon: Brain },
   { key: 'match', label: 'Match', detail: 'Pair terms and definitions against the clock', icon: Shuffle },
 ] as const
 
@@ -41,7 +41,7 @@ export function Deck() {
     )
   }
   const { deck, cards, sessions } = data
-  const weak = cards.filter((c) => c.progress.mastery < 40).length
+  const weak = cards.filter((c) => c.progress.nextDue !== null && c.progress.mastery < 40).length
 
   return (
     <div>
@@ -58,6 +58,8 @@ export function Deck() {
             {deck.description && <p className="mt-2 max-w-2xl text-[14px] leading-relaxed text-muted">{deck.description}</p>}
             <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted">
               <span>{deck.cardCount} cards</span>
+              {deck.dueCount > 0 && <span className="font-semibold text-fg">{deck.dueCount} due</span>}
+              {deck.newCount > 0 && <span>{deck.newCount} new</span>}
               <span>{deck.mastered} mastered</span>
               {weak > 0 && <span className="text-warning">{weak} still learning</span>}
               {deck.lastStudiedAt && <span>Studied {relativeTime(deck.lastStudiedAt)}</span>}
@@ -114,6 +116,12 @@ export function Deck() {
           )
         })}
       </div>
+      {cards.length > 0 && (
+        <Link to={`/decks/${deck.id}/flashcards?all`} className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-muted hover:text-fg">
+          Flip through all {cards.length} cards
+          <ArrowRight className="size-3.5" />
+        </Link>
+      )}
 
       <div className="mt-8 flex items-end justify-between border-b-[1.5px] border-fg pb-1.5">
         <h2 className="font-serif text-[20px] font-semibold">Cards</h2>

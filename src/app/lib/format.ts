@@ -57,3 +57,11 @@ export function fileSize(bytes: number): string {
 
 export const toDateInput = (ts: number | null) => (ts ? new Date(ts - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10) : '')
 export const fromDateInput = (value: string) => (value ? new Date(`${value}T09:00:00`).getTime() : null)
+
+/** Calendar days from today to a YYYY-MM-DD date; negative once it has passed. */
+export function daysUntil(date: string): number {
+  const [year, month, day] = date.split('-').map(Number)
+  const now = new Date()
+  // Compared as UTC dates, so a clock change in between does not lose a day.
+  return Math.round((Date.UTC(year, month - 1, day) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000)
+}

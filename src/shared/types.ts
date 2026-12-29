@@ -3,7 +3,8 @@
 export const BRAND = 'Stepwise'
 export const TRACK = 'USMLE Step 1'
 
-export type StudyMode = 'flashcards' | 'learn' | 'match'
+// 'review' is a round drawn from the whole library rather than from one deck.
+export type StudyMode = 'flashcards' | 'learn' | 'match' | 'review'
 
 export interface Deck {
   id: string
@@ -18,7 +19,10 @@ export interface Deck {
   cardCount: number
   mastered: number
   mastery: number
+  // Cards studied before whose review has come round. Cards never studied are
+  // counted apart, in newCount.
   dueCount: number
+  newCount: number
   lastAccessedAt: number | null
   lastStudiedAt: number | null
   createdAt: number
@@ -47,10 +51,25 @@ export interface Session {
   createdAt: number
 }
 
+export interface StudySettings {
+  examDate: string | null
+  newPerDay: number
+}
+
+/** What the daily mixed review holds: one sitting of cards, and the full counts. */
+export interface StudyQueue {
+  cards: Card[]
+  due: number
+  unseen: number
+  newToday: number
+}
+
 export interface Me {
   user: { sub: string; name?: string; email?: string; picture?: string }
   streak: number
   seeded: boolean
+  settings: StudySettings
+  newLeftToday: number
   capabilities: { database: boolean; files: boolean; auth: 'freebuff' | 'development' | 'session'; tutor: boolean }
 }
 
@@ -63,6 +82,7 @@ export interface Stats {
   minutes: number
   days: { date: string; sessions: number; accuracy: number | null }[]
   recent: Session[]
+  missed: Card[]
   decks: { id: string; title: string; hue: number; mastery: number; cardCount: number }[]
 }
 

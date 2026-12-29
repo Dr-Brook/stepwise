@@ -5,47 +5,29 @@ import { useNavigate, useParams } from 'react-router'
 
 import { StudyFrame } from '../components/Shell'
 import { Summary } from '../components/Summary'
-import { shuffle } from '../lib/random'
-import { Button, Spinner } from '../components/ui'
+import { NothingToStudy, StudyLoading } from '../components/StudyState'
+import { Button } from '../components/ui'
 import { useDeck } from '../lib/api'
+import { buildQuestions } from '../lib/question'
+import { useRecorder } from '../lib/recorder'
 import { useRound } from '../lib/round'
 import { cx } from '../lib/cx'
-import type { Card, SessionResult } from '../../shared/types'
-
-const ROUND = 10
-
-type Question = { card: Card; options: { text: string; card: Card }[]; answer: number }
-
-function buildRound(cards: Card[]): Question[] {
-  // Weak and due cards first, then the rest, so each round targets what you
-  // are most likely to forget.
-  const now = Date.now()
-  const prioritised = [...cards].sort((a, b) => {
-    const dueA = a.progress.nextDue === null || a.progress.nextDue <= now ? 0 : 1
-    const dueB = b.progress.nextDue === null || b.progress.nextDue <= now ? 0 : 1
-    return dueA - dueB || a.progress.mastery - b.progress.mastery || Math.random() - 0.5
-  })
-  const chosen = shuffle(prioritised.slice(0, Math.min(ROUND, cards.length)))
-  return chosen.map((card) => {
-    const distractors = shuffle(cards.filter((c) => c.id !== card.id)).slice(0, 3)
-    const options = shuffle([card, ...distractors]).map((c) => ({ text: c.definition, card: c }))
-    return { card, options, answer: options.findIndex((o) => o.card.id === card.id) }
-  })
-}
+import type { SessionResult } from '../../shared/types'
 
 export function Learn() {
   const { id } = useParams()
   const navigate = useNavigate()
-  const { data, isLoading } = useDeck(id)
-  const { items: questions, redraw } = useRound(id, data?.cards, buildRound)
+  const { data, isFetching, error } = useDeck(id)
+  // Vignettes belong to the starter content; a learner's own card keeps its wording.
+  const { items: questions, ready, redraw } = useRound(String(id), isFetching ? undefined : data?.cards, (cards) => buildQuestions(cards, Boolean(data?.deck.section?.startsWith('Section'))))
   const [index, setIndex] = useState(0)
   const [picked, setPicked] = useState<number | null>(null)
   const [results, setResults] = useState<SessionResult[]>([])
-  const [startedAt, setStartedAt] = useState(Date.now())
   const [ended, setEnded] = useState(false)
+  const recorder = useRecorder(id ?? '', 'learn', results)
 
   const question = questions[index]
-  const done = Boolean(data) && (ended || index >= questions.length)
+  const done = ready && (ended || index >= questions.length)
 
   function pick(option: number) {
     if (picked !== null || !question) return
@@ -57,18 +39,18 @@ export function Learn() {
   // The explanation stays until the learner moves on, so a wrong answer can be
   // read rather than glimpsed.
   function next() {
-      if (picked === null) return
+    if (picked === null) return
     setPicked(null)
     setIndex((i) => i + 1)
   }
 
   function restart() {
+    recorder.reset()
     redraw()
     setEnded(false)
     setIndex(0)
     setPicked(null)
     setResults([])
-    setStartedAt(Date.now())
   }
 
   // Leaving part-way keeps the answers already given.
@@ -92,16 +74,13 @@ export function Learn() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  if (isLoading || !data) {
-    return (
-      <div className="grid min-h-screen place-items-center">
-        <Spinner />
-      </div>
-    )
-  }
+  const back = { to: `/decks/${id}`, label: 'Back to deck' }
+  if (!data || !ready) return <StudyLoading error={error} back={back} />
+  if (questions.length < 4) return <NothingToStudy title="Not enough cards" detail="Learn needs at least 4 cards to offer a choice of answers." back={back} />
 
   const score = results.filter((r) => r.correct).length
-  const others = question ? question.options.filter((_, i) => i !== question.answer).map((o) => o.card.term) : []
+  const labels = (options: { label: string }[]) => options.map((o) => o.label).join(', ')
+  const others = question ? question.options.filter((_, i) => i !== question.answer) : []
 
   return (
     <StudyFrame
@@ -111,7 +90,7 @@ export function Learn() {
       right={!done && <span className="text-[13px] tabular-nums text-muted">{score} correct</span>}
     >
       {done ? (
-        <Summary deckId={data.deck.id} mode="learn" results={results} startedAt={startedAt} onAgain={restart} />
+        <Summary results={results} recorder={recorder} onAgain={restart} back={back} />
       ) : (
         <>
           {question && (
@@ -120,9 +99,18 @@ export function Learn() {
                 <span className="text-[11px] font-semibold tabular-nums text-muted">
                   {index + 1} of {questions.length}
                 </span>
-                {question.card.hasImage && <img src={`/api/decks/${data.deck.id}/cards/${question.card.id}/image`} alt="" className="mt-4 max-h-[140px] rounded-[3px] border border-line object-cover" />}
-                <p className="mt-4 text-balance text-center font-serif text-[30px] font-semibold leading-[1.12] sm:text-[42px]">{question.card.term}</p>
-                <p className="mt-3 text-[12.5px] text-muted">Choose the definition</p>
+                {question.card.hasImage && (!question.vignette || picked !== null) && <img src={`/api/decks/${data.deck.id}/cards/${question.card.id}/image`} alt="" className="mt-4 max-h-[140px] rounded-[3px] border border-line object-cover" />}
+                {question.vignette ? (
+                  <>
+                    <p className="mt-4 max-w-[680px] text-pretty font-serif text-[20px] leading-[1.45] sm:text-[23px]">{question.prompt}</p>
+                    <p className="mt-4 text-[14px] font-semibold">{question.ask}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-4 text-balance text-center font-serif text-[30px] font-semibold leading-[1.12] sm:text-[42px]">{question.prompt}</p>
+                    <p className="mt-3 text-center text-[12.5px] text-muted">{question.ask}</p>
+                  </>
+                )}
               </div>
               <div className="mt-3.5 grid gap-2 sm:mt-4 sm:gap-2.5 sm:grid-cols-2">
                 {question.options.map((option, i) => {
@@ -156,8 +144,8 @@ export function Learn() {
                           <span className="block">{option.text}</span>
                         ) : (
                           <>
-                            <span className={cx('block text-[13px] font-semibold', isAnswer ? 'text-success' : 'text-fg')}>{option.card.term}</span>
-                            <span className={cx('mt-0.5 block text-[13.5px] leading-snug', isAnswer ? 'text-fg' : 'text-muted')}>{option.text}</span>
+                            <span className={cx('block text-[13px] font-semibold', isAnswer ? 'text-success' : 'text-fg')}>{option.label}</span>
+                            {option.detail && <span className={cx('mt-0.5 block text-[13.5px] leading-snug', isAnswer ? 'text-fg' : 'text-muted')}>{option.detail}</span>}
                           </>
                         )}
                       </span>
@@ -171,18 +159,17 @@ export function Learn() {
                     <span className={cx('grid size-6 shrink-0 place-items-center rounded-[2px] text-white', picked === question.answer ? 'bg-success' : 'bg-danger')}>
                       {picked === question.answer ? <Check className="size-3.5" /> : <X className="size-3.5" />}
                     </span>
-                    <p className="font-serif text-[18px] font-semibold leading-tight">{picked === question.answer ? 'Correct' : `Not quite — the answer is ${question.card.term}`}</p>
+                    <p className="font-serif text-[18px] font-semibold leading-tight">{picked === question.answer ? 'Correct' : `Not quite — the answer is ${question.options[question.answer].label}`}</p>
                   </div>
                   <p className="mt-2.5 text-[14px] leading-relaxed text-muted">
                     <span className="font-semibold text-fg">{question.card.term}</span> — {question.card.definition}
                   </p>
                   <p className="mt-3 text-[13px] leading-relaxed text-muted">
-                    {picked === question.answer
-                      ? `The other options are separate entries in this deck: ${others.join(', ')}.`
-                      : `Your pick describes ${question.options[picked].card.term}. The other options are ${question.options
-                          .filter((_, i) => i !== question.answer && i !== picked)
-                          .map((o) => o.card.term)
-                          .join(', ')}.`}
+                    {question.vignette
+                      ? 'Each of the other options is shown with the presentation that would fit it.'
+                      : picked === question.answer
+                        ? `The other options are separate entries in this deck: ${labels(others)}.`
+                        : `Your pick describes ${question.options[picked].label}. The other options are ${labels(question.options.filter((_, i) => i !== question.answer && i !== picked))}.`}
                   </p>
                   {(data.deck.section || data.deck.topic) && (
                     <p className="mt-3 text-[12px] text-faint">

@@ -53,7 +53,7 @@ async function seededAccount() {
 test('a fresh library is seeded with keyed starter decks and cards', async () => {
   const { sqlite } = await seededAccount()
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM decks WHERE owner_sub = ?`, OWNER).n).toBe(22)
-  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE owner_sub = ?`, OWNER).n).toBe(488)
+  expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE owner_sub = ?`, OWNER).n).toBe(520)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE owner_sub = ? AND seed_key IS NULL`, OWNER).n).toBe(0)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM decks WHERE owner_sub = ? AND seed_hash IS NULL`, OWNER).n).toBe(0)
 })
@@ -128,6 +128,28 @@ test('adopting a pre-gate deck drops prompts the content retired', async () => {
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'retired'`).n).toBe(0)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'mine'`).n).toBe(1)
   expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE deck_id = ?`, deck.id).n).toBe(19)
+})
+
+test('a card split into parts is replaced by them, in keyed and older libraries alike', async () => {
+  for (const keyed of [true, false]) {
+    const { db, sqlite } = await seededAccount()
+    const deck = one(sqlite, `SELECT id FROM decks WHERE owner_sub = ? AND title = 'Pathology'`, OWNER)
+    sqlite.run(`INSERT INTO cards (id, owner_sub, deck_id, term, definition, position, seed_key, created_at) VALUES ('whole', ?, ?, 'Types of necrosis', 'all six', 90, ?, 1)`, [
+      OWNER,
+      deck.id,
+      keyed ? 'Types of necrosis' : null,
+    ])
+    if (keyed) sqlite.run(`UPDATE decks SET seed_hash = 'stale' WHERE id = ?`, [deck.id])
+    else {
+      sqlite.run(`UPDATE decks SET seed_key = NULL, seed_hash = NULL WHERE id = ?`, [deck.id])
+      sqlite.run(`UPDATE cards SET seed_key = NULL WHERE deck_id = ?`, [deck.id])
+    }
+
+    await syncStarterDecks(db, OWNER)
+
+    expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE id = 'whole'`).n).toBe(0)
+    expect(one(sqlite, `SELECT COUNT(*) AS n FROM cards WHERE deck_id = ? AND term LIKE '% necrosis'`, deck.id).n).toBe(6)
+  }
 })
 
 test('a keyed deck keeps the learner’s card that reuses a retired prompt', async () => {

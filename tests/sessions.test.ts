@@ -36,6 +36,27 @@ test('a miss counts even before the due date, and the card can be relearned', ()
   expect(advance(missed, true, 2000).nextDue).toBe(2000 + 2 * DAY)
 })
 
+test('an easier way of answering earns less', () => {
+  const recall = advance(NEW, true, 0, 'flashcards')
+  const choice = advance(NEW, true, 0, 'learn')
+  const match = advance(NEW, true, 0, 'match')
+  expect(choice).toMatchObject({ streak: 1, mastery: 18, nextDue: DAY })
+  expect(match).toMatchObject({ streak: 0, mastery: 9, nextDue: DAY })
+  expect(advance(NEW, true, 0, 'review')).toEqual(recall)
+  // A miss costs the same however it was made.
+  expect(advance(recall, false, 5, 'match')).toEqual(advance(recall, false, 5, 'flashcards'))
+})
+
+test('no review is booked for after the exam', () => {
+  const strong: Progress = { correct: 5, incorrect: 0, streak: 5, mastery: 90, nextDue: 0 }
+  for (const days of [1, 3, 10, 40, 100]) {
+    const next = advance(strong, true, 0, 'flashcards', days * DAY)
+    expect(next.nextDue!).toBeLessThanOrEqual(days * DAY)
+    expect(next.nextDue! / DAY).toBe(Math.min(30, Math.max(1, days / 2)))
+  }
+  expect(advance(strong, true, 5 * DAY, 'flashcards', DAY).nextDue).toBe(35 * DAY)
+})
+
 /** The deck routes over SQLite, refusing more bound values than D1 allows. */
 function studyApp(cardCount: number) {
   const sqlite = new Database(':memory:')

@@ -43,7 +43,8 @@ var DECK_SELECT = `
     (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub) AS card_count,
     (SELECT COUNT(*) FROM card_progress p WHERE p.deck_id = d.id AND p.owner_sub = d.owner_sub AND p.mastery >= 80) AS mastered,
     (SELECT COALESCE(AVG(COALESCE(p.mastery, 0)), 0) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub) AS mastery,
-    (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND (p.next_due IS NULL OR p.next_due <= ?)) AS due_count
+    (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND p.next_due <= ?) AS due_count,
+    (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND p.next_due IS NULL) AS new_count
   FROM decks d`;
 function mapDeck(r) {
 	return {
@@ -58,6 +59,7 @@ function mapDeck(r) {
 		mastered: Number(r.mastered ?? 0),
 		mastery: Math.round(Number(r.mastery ?? 0)),
 		dueCount: Number(r.due_count ?? 0),
+		newCount: Number(r.new_count ?? 0),
 		lastAccessedAt: r.last_accessed_at === null || r.last_accessed_at === void 0 ? null : Number(r.last_accessed_at),
 		lastStudiedAt: r.last_studied_at === null || r.last_studied_at === void 0 ? null : Number(r.last_studied_at),
 		createdAt: Number(r.created_at),
@@ -67,6 +69,8 @@ function mapDeck(r) {
 var CARD_SELECT = `
   SELECT c.*, p.correct, p.incorrect, p.streak, p.mastery, p.next_due, p.last_seen
   FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id`;
+/** The cards missed most that are not yet mastered, worst first. Binds the owner. */
+var MISSED_SELECT = `${CARD_SELECT} WHERE c.owner_sub = ? AND p.incorrect > 0 AND p.mastery < 80 ORDER BY p.incorrect DESC, p.mastery ASC, c.id ASC`;
 function mapCard(r) {
 	return {
 		id: r.id,
@@ -128,6 +132,29 @@ function streakFrom(days) {
 		current,
 		longest: Math.max(longest, current)
 	};
+}
+var DAY$1 = 864e5;
+async function readSettings(db, owner) {
+	const row = await db.prepare(`SELECT exam_date, new_per_day FROM users WHERE owner_sub = ?`).bind(owner).first();
+	return {
+		examDate: row?.exam_date ?? null,
+		newPerDay: row?.new_per_day === null || row?.new_per_day === void 0 ? 20 : Number(row.new_per_day)
+	};
+}
+/** The start of the exam day (UTC), or null when there is none. */
+var examTime = (settings) => settings.examDate ? Date.parse(`${settings.examDate}T00:00:00Z`) : null;
+/**
+* When the learner's day began. The browser sends its own midnight, because the
+* server only knows UTC; anything that cannot be a midnight near now is ignored.
+*/
+function dayStart(value, at) {
+	const time = Number(value);
+	if (value && Number.isFinite(time) && time <= at && time > at - 2 * DAY$1) return time;
+	return at - at % DAY$1;
+}
+async function newCardsSince(db, owner, since) {
+	const row = await db.prepare(`SELECT COUNT(*) AS n FROM card_progress WHERE owner_sub = ? AND first_seen >= ?`).bind(owner, since).first();
+	return Number(row?.n ?? 0);
 }
 //#endregion
 //#region src/worker/seed.ts
@@ -248,7 +275,10 @@ var decks$1 = [
 		title: "Molecular biology",
 		description: "Chromatin, DNA, replication and nucleotide synthesis from the Section II biochemistry chapter.",
 		cards: [
-			["Collagen types I to IV", "Type I: bone, skin and tendon (decreased in osteogenesis imperfecta type I). Type II: cartilage. Type III: arteries and reticulin. Type IV: basement membrane"],
+			["Type I collagen", "Found in bone, skin and tendon; decreased in osteogenesis imperfecta type I"],
+			["Type II collagen", "Found in cartilage"],
+			["Type III collagen", "Found in arteries and reticulin"],
+			["Type IV collagen", "Found in basement membrane"],
 			["Nucleotide structure", "Purines (A, G) have 2 rings and pyrimidines (C, U, T) have 1; deamination converts cytosine to uracil, adenine to hypoxanthine, guanine to xanthine and 5-methylcytosine to thymine, and methylation of uracil makes thymine"],
 			["DNA replication direction", "Synthesis proceeds 5′ to 3′ in a semiconservative fashion, continuously on the leading strand and discontinuously as Okazaki fragments on the lagging strand"],
 			["Lac operon", "When glucose is absent and lactose is available, E coli switches to lactose metabolism by activating the lac operon"],
@@ -270,7 +300,8 @@ var decks$1 = [
 			["Mycophenolate and ribavirin", "Inhibit inosine monophosphate dehydrogenase in purine synthesis"],
 			["Hydroxyurea", "Inhibits ribonucleotide reductase"],
 			["Methotrexate, trimethoprim and pyrimethamine", "Inhibit dihydrofolate reductase, reducing the tetrahydrofolate needed for nucleotide synthesis"]
-		]
+		],
+		retired: ["Collagen types I to IV"]
 	},
 	{
 		title: "Genetics",
@@ -295,7 +326,7 @@ var decks$1 = [
 		description: "The blots and immunoassays the exam expects you to tell apart, from the Section II biochemistry chapter.",
 		cards: [
 			["ELISA", "Detects a specific antigen (direct) or antibody (indirect) using an enzyme-linked antibody that produces a detectable signal; used to screen for HIV"],
-			["Northern, Western and Southwestern blots", "Northern detects RNA (mRNA levels, splicing errors); Western detects protein with a labeled antibody; Southwestern detects DNA-binding proteins with labeled double-stranded DNA"],
+			["Southwestern blot", "Detects DNA-binding proteins with labeled double-stranded DNA"],
 			["Polymerase chain reaction", "Amplifies a DNA fragment: denaturation separates the strands, annealing lets primers bind the target sequence, and elongation extends them with a heat-stable DNA polymerase and deoxynucleotide triphosphates; used diagnostically for neonatal HIV and herpes encephalitis"],
 			["Southern blot", "DNA is cleaved, separated by gel electrophoresis and transferred to a membrane, then a labeled DNA probe anneals to its complementary strand; it identifies the size of specific sequences, such as heterozygosity or the number of CGG repeats in FMR1 for fragile X syndrome"],
 			["Northern blot", "RNA is electrophoresed and probed to study mRNA levels and size, which reflect gene expression and reveal splicing errors"],
@@ -303,7 +334,8 @@ var decks$1 = [
 			["Flow cytometry", "Assesses size, granularity and protein expression (immunophenotype) of individual cells"],
 			["CRISPR-Cas9", "A guide RNA directs Cas9 to a sequence; nonhomologous end joining produces frameshift inactivation (knock-out), while a donor DNA template with homology-directed repair produces a knock-in"],
 			["Spectral karyotyping", "Chromosomes are painted with fluorescent probes that distinguish each one, identifying aneuploidies and translocations, including unbalanced translocations, duplications and microdeletions"]
-		]
+		],
+		retired: ["Northern, Western and Southwestern blots"]
 	},
 	{
 		title: "Metabolism & nutrition",
@@ -358,9 +390,13 @@ var decks$1 = [
 			["Special culture media", "Haemophilus influenzae grows on chocolate agar with factors V (NAD+) and X (hematin); Neisseria species grow on Thayer-Martin agar, which inhibits gram-positive organisms"],
 			["Superantigens", "Cross-link the T-cell receptor β region to MHC II outside the antigen-binding site, causing overwhelming cytokine release: staphylococcal toxic shock syndrome toxin-1 and streptococcal erythrogenic exotoxin A"],
 			["Lysogenic phage-encoded toxins", "Group A streptococcal erythrogenic toxin, botulinum toxin, cholera toxin, diphtheria toxin and Shiga toxin (ABCD’S)"],
-			["Stages of syphilis", "Primary: painless chancre with regional lymphadenopathy. Secondary: fever, diffuse lymphadenopathy, generalized rash and condylomata lata. Tertiary: gummas, tabes dorsalis, general paresis, aortitis and Argyll Robertson pupil"],
+			["Primary syphilis", "Painless chancre with regional lymphadenopathy"],
+			["Secondary syphilis", "Fever, diffuse lymphadenopathy, generalized rash and condylomata lata"],
+			["Tertiary syphilis", "Gummas, tabes dorsalis, general paresis, aortitis and Argyll Robertson pupil"],
 			["Giardia lamblia", "Cysts in water cause bloating and foul-smelling, nonbloody, fatty diarrhea; diagnosis is by multinucleated trophozoites or cysts in stool"],
-			["Plasmodium species", "Anopheles mosquito transmission; P malariae causes a 72-hour quartan fever, P vivax/ovale a 48-hour tertian fever with liver hypnozoites (treat with primaquine), and P falciparum severe irregular fever with cerebral malaria"],
+			["Plasmodium malariae", "Causes a 72-hour quartan fever; transmitted by the Anopheles mosquito"],
+			["Plasmodium vivax and ovale", "Cause a 48-hour tertian fever with liver hypnozoites, which are treated with primaquine; transmitted by the Anopheles mosquito"],
+			["Plasmodium falciparum", "Causes severe irregular fever with cerebral malaria; transmitted by the Anopheles mosquito"],
 			["Prion disease", "PrPc converts to protease-resistant β-pleated PrPsc, which resists standard sterilizing procedures including autoclaving; causes spongiform encephalopathy with dementia, ataxia and startle myoclonus (Creutzfeldt-Jakob disease)"],
 			["Opportunistic infections at CD4+ <200/mm3", "Histoplasma, HIV dementia and nephropathy, JC virus progressive multifocal leukoencephalopathy, HHV-8 Kaposi sarcoma, Pneumocystis jirovecii pneumonia and Bartonella bacillary angiomatosis"],
 			["HSV-1 versus HSV-2", "HSV-1 spreads by respiratory secretions and saliva, causes gingivostomatitis, cold sores and temporal lobe encephalitis, and latently infects trigeminal ganglia; HSV-2 spreads sexually or perinatally, causes genital and neonatal herpes, and latently infects sacral ganglia"],
@@ -369,7 +405,8 @@ var decks$1 = [
 			["Candida albicans", "Oral thrush is a scrapable white plaque with pseudohyphae on microscopy, appearing at CD4+ counts below 500/mm3"],
 			["Sterilization", "Autoclaving kills Bacillus and Clostridium spores; prions resist standard autoclaving and other standard sterilizing procedures"],
 			["Antibiotic resistance mechanisms", "Enzymatic inactivation such as penicillinase cleaving penicillins, drug modification as with aminoglycosides and chloramphenicol, and altered ribosomal or other drug targets"]
-		]
+		],
+		retired: ["Stages of syphilis", "Plasmodium species"]
 	},
 	{
 		title: "Immunology",
@@ -393,7 +430,9 @@ var decks$1 = [
 			["DiGeorge syndrome", "22q11 deletion with failure of the third and fourth pharyngeal pouches: thymic aplasia with T-cell deficiency, hypocalcemia from parathyroid aplasia, and conotruncal cardiac defects (CATCH-22)"],
 			["Severe combined immunodeficiency", "Most commonly an X-linked IL-2 receptor gamma chain defect, with ADA deficiency and RAG mutations as other causes: recurrent viral, bacterial, fungal and protozoal infections, and low TRECs on newborn screening"],
 			["Chronic granulomatous disease", "NADPH oxidase defect impairs the respiratory burst, raising susceptibility to catalase-positive organisms (Staphylococcus aureus, Aspergillus); confirmed by an abnormal dihydrorhodamine test"],
-			["Transplant rejection", "Hyperacute: pre-existing antibodies, within minutes. Acute: T-cell mediated, weeks to months. Chronic: CD4+ T cells respond to donor peptides over months to years, with arteriosclerosis and fibrosis"],
+			["Hyperacute transplant rejection", "Caused by pre-existing antibodies, within minutes"],
+			["Acute transplant rejection", "T-cell mediated, over weeks to months"],
+			["Chronic transplant rejection", "CD4+ T cells respond to donor peptides over months to years, with arteriosclerosis and fibrosis"],
 			["Calcineurin inhibitors", "Cyclosporine binds cyclophilin and tacrolimus binds FKBP, both blocking IL-2 transcription; both are nephrotoxic, with gingival hyperplasia and hirsutism from cyclosporine and more diabetes from tacrolimus"],
 			["IL-10", "Attenuates the inflammatory response by decreasing MHC class II and Th1 cytokines and inhibiting activated macrophages and dendritic cells; also secreted by regulatory T cells"],
 			["IL-13", "Promotes IgE production by B cells and induces alternative macrophage activation"],
@@ -401,22 +440,38 @@ var decks$1 = [
 			["IL-8", "Major chemotactic factor for neutrophils"],
 			["NK cell killing", "NK cells kill via inhibitory signals lost from MHC I on the target cell and by antibody-dependent cell-mediated cytotoxicity, where CD16 binds the Fc of bound IgG"],
 			["Testing for type I hypersensitivity", "Skin testing or blood ELISA for allergen-specific IgE, as in anaphylaxis to food, drugs or bee stings and in allergic asthma"]
-		]
+		],
+		retired: ["Transplant rejection"]
 	},
 	{
 		title: "Pathology",
 		description: "Cell injury, inflammation, neoplasia and aging, from the Section II pathology chapter.",
 		cards: [
 			["Reversible versus irreversible cell injury", "Reversible injury begins with ATP depletion and cellular swelling, the earliest morphologic change; irreversible injury adds plasma membrane breakdown with enzyme leak and Ca2+ influx, mitochondrial damage and lysosomal rupture"],
-			["Types of necrosis", "Coagulative: ischemia, with preserved cell outlines. Liquefactive: bacterial abscess and CNS infarct. Caseous: TB and fungi. Fat: pancreatitis. Fibrinoid: vasculitis. Gangrenous: ischemic extremity"],
+			["Coagulative necrosis", "Seen in ischemia, with preserved cell outlines"],
+			["Liquefactive necrosis", "Seen in bacterial abscess and CNS infarct"],
+			["Caseous necrosis", "Seen in TB and fungi"],
+			["Fat necrosis", "Seen in pancreatitis"],
+			["Fibrinoid necrosis", "Seen in vasculitis"],
+			["Gangrenous necrosis", "Seen in an ischemic extremity"],
 			["Apoptosis pathways", "Intrinsic: Bax/Bak release cytochrome c, restrained by Bcl-2. Extrinsic: Fas–FasL or TNF. Perforin/granzyme B from cytotoxic cells. Caspases execute, and DNA laddering appears in 180-bp multiples"],
 			["Metaplasia", "Reprogramming of stem cells to a cell type that tolerates a new stress: Barrett esophagus (squamous to intestinal columnar with acid reflux) and squamous metaplasia of airway epithelium with smoking"],
 			["Dysplasia versus carcinoma in situ", "Dysplasia is disordered growth with pleomorphism and loss of orientation, and is often reversible; carcinoma in situ is severe dysplasia involving the full epithelial thickness without crossing the basement membrane"],
 			["Tumor suppressor genes", "Both alleles must be lost: APC (colorectal cancer, FAP), BRCA1/2 (breast, ovarian), CDKN2A (melanoma), RB1 (retinoblastoma), TP53 (most cancers, Li-Fraumeni), VHL (renal cell carcinoma) and WT1 (Wilms tumor)"],
 			["Oncogenes", "One allele is enough: KRAS (pancreatic, colorectal, lung), HER2 (breast, gastric), BCR-ABL (CML, ALL), MYC (Burkitt lymphoma) and BCL-2 (follicular lymphoma)"],
 			["Tumor grade versus stage", "Grade is differentiation and mitotic activity; stage is invasion and spread, scored by TNM (importance M > N > T), and carries more prognostic weight"],
-			["Selected carcinogens", "Aflatoxin: hepatocellular carcinoma. Asbestos: bronchogenic carcinoma and mesothelioma. Vinyl chloride: hepatic angiosarcoma. Aromatic amines: bladder transitional cell carcinoma. Radon: lung cancer"],
-			["Serum tumor markers", "AFP: hepatocellular and yolk sac tumors. hCG: gestational trophoblastic disease. CA-125: ovarian. CA 19-9: pancreatic. CEA: colorectal. Calcitonin: medullary thyroid. PSA: prostate"],
+			["Cancer linked to aflatoxin", "Hepatocellular carcinoma"],
+			["Cancers linked to asbestos", "Bronchogenic carcinoma and mesothelioma"],
+			["Cancer linked to vinyl chloride", "Hepatic angiosarcoma"],
+			["Cancer linked to aromatic amines", "Bladder transitional cell carcinoma"],
+			["Cancer linked to radon", "Lung cancer"],
+			["AFP as a tumor marker", "Hepatocellular and yolk sac tumors"],
+			["hCG as a tumor marker", "Gestational trophoblastic disease"],
+			["CA-125 as a tumor marker", "Ovarian cancer"],
+			["CA 19-9 as a tumor marker", "Pancreatic cancer"],
+			["CEA as a tumor marker", "Colorectal cancer"],
+			["Calcitonin as a tumor marker", "Medullary thyroid carcinoma"],
+			["PSA as a tumor marker", "Prostate cancer"],
 			["Paraneoplastic syndromes", "SIADH and ACTH with small cell lung cancer; PTHrP hypercalcemia with squamous cell lung, head and neck cancers; Trousseau thrombophlebitis with pancreatic adenocarcinoma; Lambert-Eaton with small cell lung cancer"],
 			["Amyloidosis", "β-pleated fibrils stain with Congo red and show apple-green birefringence under polarized light; AL comes from light chains in plasma cell dyscrasias, AA from serum amyloid A in chronic inflammation"],
 			["Cardinal signs of inflammation", "Rubor and calor from vasodilation (histamine, prostaglandins, bradykinin, NO); tumor from increased permeability (leukotrienes, histamine, serotonin); dolor from nerve sensitization (bradykinin, PGE2); functio laesa"],
@@ -428,6 +483,11 @@ var decks$1 = [
 			["Psammoma bodies", "Concentrically laminated calcified spherules in papillary thyroid carcinoma, papillary renal carcinoma, meningioma, somatostatinoma, mesothelioma and ovarian serous papillary cystadenocarcinoma"],
 			["Free radical injury", "Free radicals damage membranes by lipid peroxidation, modify proteins and break DNA; sources include radiation, phase I drug metabolism, redox reactions, nitric oxide, transition metals via the Fenton reaction and the white cell oxidative burst, and defenses include catalase, superoxide dismutase, glutathione peroxidase and vitamins A, C and E"],
 			["Red versus pale infarct", "Red infarcts occur with venous occlusion, in tissues with multiple blood supplies (liver, lung, intestine, testes) and after reperfusion; pale infarcts occur in solid organs with a single end-arterial supply such as heart and kidney"]
+		],
+		retired: [
+			"Types of necrosis",
+			"Selected carcinogens",
+			"Serum tumor markers"
 		]
 	},
 	{
@@ -548,7 +608,10 @@ var decks$1 = [
 			["S3 and S4 heart sounds", "S3 is early diastolic rapid filling, best at the apex in left lateral decubitus, with raised filling pressures (MR, AR, HF, thyrotoxicosis) though normal in children, athletes and pregnancy; S4 is the late diastolic atrial kick into a stiff, noncompliant ventricle such as hypertrophy"],
 			["Ejection fraction", "EF = SV/EDV = (EDV − ESV)/EDV, normally 50%–70%; it indexes contractility, falling in systolic HF and usually normal in diastolic HF"],
 			["Preload and afterload drugs", "Nitrates dilate veins and reduce preload; hydralazine reduces afterload; ACE inhibitors and ARBs reduce both"],
-			["Shock types by skin and hemodynamics", "Hypovolemic: cold and clammy, low CVP and PCWP, low CO. Cardiogenic: high CVP and PCWP, low CO. Obstructive: high CVP, low PCWP, low CO. Distributive (early sepsis, anaphylaxis): warm and dry, low SVR with high CO"],
+			["Hypovolemic shock", "Cold and clammy skin, low CVP and PCWP, low CO"],
+			["Cardiogenic shock", "High CVP and PCWP, low CO"],
+			["Obstructive shock", "High CVP, low PCWP, low CO"],
+			["Distributive shock", "Warm and dry skin, low SVR with high CO, as in early sepsis and anaphylaxis"],
 			["Cardiac tamponade", "Beck triad (hypotension, distended neck veins, distant heart sounds), pulsus paradoxus, low-voltage QRS or electrical alternans, and an absent y descent on JVP; diastolic pressures equalize across all four chambers"],
 			["Atherosclerosis", "Cholesterol plaque in the tunica intima of elastic and large/medium muscular arteries; most common in abdominal aorta > coronary > popliteal > carotid > circle of Willis, and statins reduce LDL, plaque progression and rupture risk"],
 			["Acute coronary syndrome management", "Unstable angina/NSTEMI: anticoagulation, aspirin plus an ADP receptor inhibitor, β-blocker, ACE inhibitor and statin, with nitroglycerin ± morphine for symptoms. STEMI adds reperfusion, with PCI preferred over fibrinolysis; a right ventricular infarct needs preload, so avoid nitroglycerin"],
@@ -564,7 +627,8 @@ var decks$1 = [
 			["Starling equation", "Net filtration = (capillary pressure - interstitial pressure) - (oncotic pressure - interstitial oncotic pressure)"],
 			["Cardiac output and the Fick principle", "CO = heart rate x stroke volume; CO = oxygen consumption / arteriovenous oxygen difference"],
 			["Frank-Starling relationship", "Increasing preload (ventricular filling) increases stroke volume up to a point"]
-		]
+		],
+		retired: ["Shock types by skin and hemodynamics"]
 	},
 	{
 		title: "Endocrine",
@@ -586,7 +650,9 @@ var decks$1 = [
 			["Addison disease", "Chronic primary adrenal insufficiency, usually autoimmune adrenalitis in high-income countries or TB in low-income countries: low cortisol with high ACTH and MSH causes hyperpigmentation, and aldosterone loss adds hyperkalemia; secondary and tertiary forms have neither"],
 			["Primary hyperaldosteronism", "Bilateral adrenal hyperplasia or an adenoma (Conn syndrome): high aldosterone with low renin causes treatment-resistant hypertension"],
 			["Pheochromocytoma", "Most common adrenal medulla tumor in adults, from chromaffin cells; rule of 10’s, episodic spells of hypertension, and α-blockade (phenoxybenzamine) must precede β-blockade to avoid hypertensive crisis"],
-			["MEN syndromes", "MEN1: pituitary, pancreatic and parathyroid tumors (3 P’s). MEN2A: parathyroid hyperplasia, medullary thyroid carcinoma and pheochromocytoma. MEN2B: medullary thyroid carcinoma, pheochromocytoma and mucosal neuromas with marfanoid habitus"],
+			["MEN 1", "Pituitary, pancreatic and parathyroid tumors (3 P’s)"],
+			["MEN 2A", "Parathyroid hyperplasia, medullary thyroid carcinoma and pheochromocytoma"],
+			["MEN 2B", "Medullary thyroid carcinoma, pheochromocytoma and mucosal neuromas with marfanoid habitus"],
 			["SIADH", "Euvolemic hyponatremia from excess ADH: concentrated urine with low serum osmolality; causes include CNS disease, ectopic ADH from small cell lung cancer, lung disease and drugs, and fluid restriction is first-line treatment"],
 			["Diabetes insipidus", "Large volumes of dilute urine (specific gravity <1.006, osmolality usually <300 mOsm/kg): central from low ADH, nephrogenic from ADH resistance, or primary polydipsia from excessive water intake"],
 			["Diagnosing diabetes mellitus", "HbA1c ≥6.5%, fasting plasma glucose ≥126 mg/dL after more than 8 hours, 2-hour plasma glucose ≥200 mg/dL on a 75-g oral glucose tolerance test, or random glucose ≥200 mg/dL with hyperglycemic symptoms"],
@@ -601,7 +667,8 @@ var decks$1 = [
 			["Embryologic origin of the adrenal medulla", "Neural crest cells (chromaffin cells); the adrenal cortex derives from mesoderm"],
 			["Third pharyngeal pouch derivatives", "Inferior parathyroid glands and thymus"],
 			["Fourth pharyngeal pouch derivatives", "Superior parathyroid glands and the ultimobranchial body, which gives parafollicular C cells"]
-		]
+		],
+		retired: ["MEN syndromes"]
 	},
 	{
 		title: "Gastrointestinal",
@@ -646,7 +713,10 @@ var decks$1 = [
 			["ABO versus Rh hemolytic disease of the newborn", "ABO: a type O mother with preexisting anti-A or anti-B IgG, so it can affect the firstborn and is usually mild jaundice within 24 hours. Rh: an Rh-negative mother sensitized during a first delivery, with anti-D IgG attacking later Rh-positive fetuses, causing hydrops fetalis and kernicterus"],
 			["Causes of microcytic versus macrocytic anemia", "Microcytic (MCV < 80 fL): iron deficiency, thalassemia, anemia of chronic disease and lead poisoning. Macrocytic (MCV > 100 fL): megaloblastic from folate or vitamin B12 deficiency, plus nonmegaloblastic causes such as liver disease and alcohol overuse"],
 			["Iron deficiency anemia", "Low iron with high TIBC, low ferritin, high free erythrocyte protoporphyrin and high RDW; microcytic and hypochromic, with fatigue, restless legs, pica, koilonychia, glossitis and Plummer-Vinson syndrome"],
-			["Iron studies by condition", "Iron deficiency: low iron, high TIBC, low ferritin. Anemia of chronic disease: low iron, low TIBC, high ferritin. Hemochromatosis: high iron, low TIBC, high ferritin. Pregnancy or OCP use raises transferrin with normal ferritin"],
+			["Iron studies in iron deficiency", "Low iron, high TIBC, low ferritin"],
+			["Iron studies in anemia of chronic disease", "Low iron, low TIBC, high ferritin"],
+			["Iron studies in hemochromatosis", "High iron, low TIBC, high ferritin"],
+			["Iron studies in pregnancy or OCP use", "Raised transferrin with normal ferritin"],
 			["α-thalassemia", "α-globin gene deletions on chromosome 16 with target cells and often a high RBC count; one deletion is silent, two cause minor anemia, three cause HbH disease and four cause Hb Barts"],
 			["Sickle cell disease", "HbS replaces glutamic acid with valine, so sickling occurs with low oxygen, acidosis or dehydration; Howell-Jolly bodies reflect functional hyposplenia, and electrophoresis shows AS in trait versus SS in disease"],
 			["G6PD deficiency smear", "Bite cells (degmacytes), from splenic macrophages removing Heinz bodies from red cells"],
@@ -669,7 +739,8 @@ var decks$1 = [
 			["Imatinib", "Inhibits BCR-ABL and other tyrosine kinases for CML, ALL and GISTs; adverse effects are myelosuppression, raised liver enzymes, edema and myalgias"],
 			["Cyclophosphamide toxicity", "Hemorrhagic cystitis and bladder cancer, prevented with mesna, along with myelosuppression, SIADH and Fanconi syndrome (ifosfamide)"],
 			["Heparin versus warfarin mechanism", "Heparin, LMWH and direct thrombin inhibitors act through antithrombin III, while warfarin inhibits vitamin K epoxide reductase to reduce the vitamin K-dependent factors II, VII, IX, X, protein C and protein S"]
-		]
+		],
+		retired: ["Iron studies by condition"]
 	},
 	{
 		title: "MSK, skin & connective tissue",
@@ -1004,6 +1075,8 @@ account.get("/me", async (c) => {
 		console.error("[stepwise] starter content refresh failed", error);
 	}
 	const mode = authMode(c.env, c.req.raw);
+	const settings = await readSettings(db, user.sub);
+	const t = now();
 	return privateJson(c, {
 		user: {
 			sub: user.sub,
@@ -1013,6 +1086,8 @@ account.get("/me", async (c) => {
 		},
 		streak: streakFrom(await sessionDays(db, user.sub)).current,
 		seeded: Boolean(row.seeded_at),
+		settings,
+		newLeftToday: Math.max(0, settings.newPerDay - await newCardsSince(db, user.sub, dayStart(c.req.query("dayStart"), t))),
 		capabilities: {
 			database: true,
 			files: Boolean(c.env.FILES),
@@ -1025,7 +1100,7 @@ account.get("/stats", async (c) => {
 	const db = c.get("db");
 	const owner = c.get("user").sub;
 	const since = now() - 72576e5;
-	const [totals, mastered, cards, days, recent, decks] = await db.batch([
+	const [totals, mastered, cards, days, recent, decks, missed] = await db.batch([
 		db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(duration_ms), 0) AS ms FROM sessions WHERE owner_sub = ?`).bind(owner),
 		db.prepare(`SELECT COUNT(*) AS n FROM card_progress WHERE owner_sub = ? AND mastery >= 80`).bind(owner),
 		db.prepare(`SELECT COUNT(*) AS n FROM cards WHERE owner_sub = ?`).bind(owner),
@@ -1034,7 +1109,8 @@ account.get("/stats", async (c) => {
 		db.prepare(`SELECT d.id, d.title, d.hue,
           (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id) AS card_count,
           (SELECT COALESCE(AVG(COALESCE(p.mastery, 0)), 0) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id) AS mastery
-         FROM decks d WHERE d.owner_sub = ? ORDER BY mastery DESC`).bind(owner)
+         FROM decks d WHERE d.owner_sub = ? ORDER BY mastery DESC`).bind(owner),
+		db.prepare(`${MISSED_SELECT} LIMIT 10`).bind(owner)
 	]);
 	const byDay = new Map(days.results.map((r) => [r.day, r]));
 	const series = [];
@@ -1061,6 +1137,7 @@ account.get("/stats", async (c) => {
 		minutes: Math.round(Number(totals.results[0].ms) / 6e4),
 		days: series,
 		recent: recent.results.map(mapSession),
+		missed: missed.results.map(mapCard),
 		decks: decks.results.map((d) => ({
 			id: d.id,
 			title: d.title,
@@ -1084,13 +1161,28 @@ account.delete("/account/data", async (c) => {
 //#endregion
 //#region src/worker/schedule.ts
 var DAY = 864e5;
+var MAX_INTERVAL = 30;
+/**
+* The longest a card may wait, in days. With an exam date set, no interval is more
+* than half the time left, so every card reviewed today comes round again before
+* the exam. This is the app's own pacing rule, not one taken from the book.
+*/
+function longestInterval(at, examAt) {
+	if (examAt === null || examAt <= at) return MAX_INTERVAL;
+	return Math.min(MAX_INTERVAL, Math.max(1, (examAt - at) / DAY / 2));
+}
 /**
 * The next state of a card after one attempt. Mastery and the interval grow only
 * when the card was due (or new): answering it again in the same sitting is
 * recorded, but it is not spaced recall and must not push the review further out.
 * A miss always counts, and makes the card due again at once.
+*
+* How much a right answer earns depends on how hard it was to get right. Producing
+* the answer earns full credit. Picking it from four options can be a guess, so
+* Learn earns half the mastery and half the interval. A Match board narrows with
+* every pair, so it only holds the card until tomorrow.
 */
-function advance(previous, correct, at) {
+function advance(previous, correct, at, mode = "flashcards", examAt = null) {
 	if (!correct) return {
 		...previous,
 		incorrect: previous.incorrect + 1,
@@ -1103,12 +1195,98 @@ function advance(previous, correct, at) {
 		correct: previous.correct + 1
 	};
 	if (previous.nextDue !== null && previous.nextDue > at) return counted;
+	const gain = Math.max(10, Math.round((100 - previous.mastery) * .35));
+	if (mode === "match") return {
+		...counted,
+		mastery: Math.min(100, previous.mastery + Math.round(gain / 4)),
+		nextDue: at + DAY
+	};
+	const share = mode === "learn" ? .5 : 1;
 	const streak = previous.streak + 1;
+	const days = Math.min(MAX_INTERVAL, Math.pow(2, streak)) * share;
 	return {
 		...counted,
 		streak,
-		mastery: Math.min(100, previous.mastery + Math.max(10, Math.round((100 - previous.mastery) * .35))),
-		nextDue: at + Math.min(30, Math.pow(2, streak)) * DAY
+		mastery: Math.min(100, previous.mastery + Math.round(gain * share)),
+		nextDue: Math.round(at + Math.min(days, longestInterval(at, examAt)) * DAY)
+	};
+}
+//#endregion
+//#region src/worker/record.ts
+var ID_CHUNK = 90;
+var MAX_RESULTS = 500;
+/** Rounds that mix decks are filed under this id rather than under one deck. */
+var MIXED = "mixed";
+var reply = (sessionId, score, total) => ({
+	id: sessionId,
+	score,
+	total,
+	accuracy: total ? Math.round(score / total * 100) : 0
+});
+/**
+* Records answers as the learner gives them. The client names the round and says
+* how many of its answers came before the ones in this request, so a request sent
+* again after a lost reply adds nothing twice. Returns null when there is nothing
+* to record, and 'gap' when answers before these never arrived.
+*/
+async function recordAnswers(db, owner, deckId, input) {
+	const sent = (Array.isArray(input.results) ? input.results : []).filter((r) => typeof r?.cardId === "string" && typeof r.correct === "boolean").slice(0, MAX_RESULTS);
+	if (sent.length === 0) return null;
+	const sessionId = typeof input.id === "string" && /^[\w-]{16,64}$/.test(input.id) ? input.id : id();
+	const saved = await db.prepare(`SELECT score, total FROM sessions WHERE owner_sub = ? AND id = ?`).bind(owner, sessionId).first();
+	const already = Number(saved?.total ?? 0);
+	const offset = Math.max(0, Math.round(Number(input.offset) || 0));
+	if (offset > already) return "gap";
+	const results = sent.slice(already - offset);
+	if (results.length === 0) return {
+		created: false,
+		session: reply(sessionId, Number(saved?.score ?? 0), already)
+	};
+	const ids = [...new Set(results.map((r) => r.cardId))];
+	const cards = /* @__PURE__ */ new Map();
+	for (let i = 0; i < ids.length; i += ID_CHUNK) {
+		const chunk = ids.slice(i, i + ID_CHUNK);
+		const owned = await db.prepare(`SELECT c.id, c.deck_id, p.correct, p.incorrect, p.streak, p.mastery, p.next_due, p.first_seen FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id
+         WHERE c.owner_sub = ? ${deckId === null ? "" : "AND c.deck_id = ? "}AND c.id IN (${chunk.map(() => "?").join(",")})`).bind(owner, ...deckId === null ? [] : [deckId], ...chunk).all();
+		for (const row of owned.results) {
+			const seenBefore = row.correct !== null;
+			cards.set(row.id, {
+				deckId: row.deck_id,
+				firstSeen: row.first_seen === null ? seenBefore ? 0 : null : Number(row.first_seen),
+				progress: {
+					correct: Number(row.correct ?? 0),
+					incorrect: Number(row.incorrect ?? 0),
+					streak: Number(row.streak ?? 0),
+					mastery: Number(row.mastery ?? 0),
+					nextDue: row.next_due === null ? null : Number(row.next_due)
+				}
+			});
+		}
+	}
+	if (cards.size === 0 && !saved) return null;
+	const t = now();
+	const examAt = examTime(await readSettings(db, owner));
+	const statements = [];
+	let score = Number(saved?.score ?? 0);
+	const total = already + results.length;
+	for (const r of results) {
+		const card = cards.get(r.cardId);
+		if (!card) continue;
+		if (r.correct) score++;
+		const next = advance(card.progress, r.correct, t, input.mode, examAt);
+		card.progress = next;
+		card.firstSeen ??= t;
+		statements.push(db.prepare(`INSERT INTO card_progress (card_id, owner_sub, deck_id, correct, incorrect, streak, mastery, next_due, last_seen, first_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(card_id) DO UPDATE SET correct = excluded.correct, incorrect = excluded.incorrect, streak = excluded.streak, mastery = excluded.mastery, next_due = excluded.next_due, last_seen = excluded.last_seen, first_seen = excluded.first_seen`).bind(r.cardId, owner, card.deckId, next.correct, next.incorrect, next.streak, next.mastery, next.nextDue, t, card.firstSeen));
+	}
+	const duration = Math.max(0, Math.round(Number(input.durationMs) || 0));
+	statements.push(saved ? db.prepare(`UPDATE sessions SET score = ?, total = ?, duration_ms = ? WHERE owner_sub = ? AND id = ?`).bind(score, total, duration, owner, sessionId) : db.prepare(`INSERT INTO sessions (id, owner_sub, deck_id, mode, score, total, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(sessionId, owner, deckId ?? "mixed", input.mode, score, total, duration, t));
+	if (deckId !== null) statements.push(db.prepare(`UPDATE decks SET last_studied_at = ?, last_accessed_at = ?, updated_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, t, t, owner, deckId));
+	else for (const deck of new Set([...cards.values()].map((card) => card.deckId))) statements.push(db.prepare(`UPDATE decks SET last_studied_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, owner, deck));
+	for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
+	return {
+		created: !saved,
+		session: reply(sessionId, score, total)
 	};
 }
 //#endregion
@@ -1119,7 +1297,6 @@ var MODES$1 = /* @__PURE__ */ new Set([
 	"learn",
 	"match"
 ]);
-var ID_CHUNK = 90;
 decks.get("/", async (c) => {
 	return privateJson(c, { items: (await c.get("db").prepare(`${DECK_SELECT} WHERE d.owner_sub = ? ORDER BY COALESCE(d.last_studied_at, d.updated_at) DESC`).bind(now(), c.get("user").sub).all()).results.map(mapDeck) });
 });
@@ -1291,54 +1468,20 @@ decks.get("/:id/cards/:cardId/image", async (c) => {
 		"X-Content-Type-Options": "nosniff"
 	} });
 });
-var sessionReply = (sessionId, score, total) => ({
-	id: sessionId,
-	score,
-	total,
-	accuracy: total ? Math.round(score / total * 100) : 0
-});
 decks.post("/:id/sessions", async (c) => {
 	const db = c.get("db");
 	const owner = c.get("user").sub;
 	const deckId = c.req.param("id");
 	const input = await c.req.json();
 	if (!input.mode || !MODES$1.has(input.mode)) return c.json({ error: "Unknown study mode." }, 400);
-	const results = (input.results ?? []).filter((r) => typeof r.cardId === "string" && typeof r.correct === "boolean").slice(0, 500);
-	if (results.length === 0) return c.json({ error: "Nothing to record." }, 400);
 	if (!await db.prepare(`SELECT id FROM decks WHERE owner_sub = ? AND id = ?`).bind(owner, deckId).first()) return c.json({ error: "Not found." }, 404);
-	const sessionId = typeof input.id === "string" && /^[\w-]{16,64}$/.test(input.id) ? input.id : id();
-	const recorded = await db.prepare(`SELECT score, total FROM sessions WHERE owner_sub = ? AND id = ?`).bind(owner, sessionId).first();
-	if (recorded) return privateJson(c, { session: sessionReply(sessionId, Number(recorded.score), Number(recorded.total)) });
-	const ids = [...new Set(results.map((r) => r.cardId))];
-	const byId = /* @__PURE__ */ new Map();
-	for (let i = 0; i < ids.length; i += ID_CHUNK) {
-		const chunk = ids.slice(i, i + ID_CHUNK);
-		const owned = await db.prepare(`SELECT c.id, p.correct, p.incorrect, p.streak, p.mastery, p.next_due FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.owner_sub = ? AND c.deck_id = ? AND c.id IN (${chunk.map(() => "?").join(",")})`).bind(owner, deckId, ...chunk).all();
-		for (const row of owned.results) byId.set(row.id, {
-			correct: Number(row.correct ?? 0),
-			incorrect: Number(row.incorrect ?? 0),
-			streak: Number(row.streak ?? 0),
-			mastery: Number(row.mastery ?? 0),
-			nextDue: row.next_due === null ? null : Number(row.next_due)
-		});
-	}
-	const t = now();
-	const statements = [];
-	let score = 0;
-	for (const r of results) {
-		const previous = byId.get(r.cardId);
-		if (!previous) continue;
-		if (r.correct) score++;
-		const next = advance(previous, r.correct, t);
-		statements.push(db.prepare(`INSERT INTO card_progress (card_id, owner_sub, deck_id, correct, incorrect, streak, mastery, next_due, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(card_id) DO UPDATE SET correct = excluded.correct, incorrect = excluded.incorrect, streak = excluded.streak, mastery = excluded.mastery, next_due = excluded.next_due, last_seen = excluded.last_seen`).bind(r.cardId, owner, deckId, next.correct, next.incorrect, next.streak, next.mastery, next.nextDue, t));
-		byId.set(r.cardId, next);
-	}
-	const total = results.filter((r) => byId.has(r.cardId)).length;
-	statements.push(db.prepare(`INSERT INTO sessions (id, owner_sub, deck_id, mode, score, total, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(sessionId, owner, deckId, input.mode, score, total, Math.max(0, Math.round(Number(input.durationMs) || 0)), t));
-	statements.push(db.prepare(`UPDATE decks SET last_studied_at = ?, last_accessed_at = ?, updated_at = ? WHERE owner_sub = ? AND id = ?`).bind(t, t, t, owner, deckId));
-	for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
-	return privateJson(c, { session: sessionReply(sessionId, score, total) }, 201);
+	const recorded = await recordAnswers(db, owner, deckId, {
+		...input,
+		mode: input.mode
+	});
+	if (recorded === null) return c.json({ error: "Nothing to record." }, 400);
+	if (recorded === "gap") return c.json({ error: "Earlier answers in this round are missing." }, 409);
+	return privateJson(c, { session: recorded.session }, recorded.created ? 201 : 200);
 });
 //#endregion
 //#region src/worker/routes/transfer.ts
@@ -1351,7 +1494,8 @@ var CHUNK = 40;
 var MODES = /* @__PURE__ */ new Set([
 	"flashcards",
 	"learn",
-	"match"
+	"match",
+	"review"
 ]);
 var text = (value, limit = 300) => typeof value === "string" ? value.slice(0, limit).trim() : "";
 var optionalText = (value, limit = 300) => text(value, limit) || null;
@@ -1560,7 +1704,7 @@ transfer.post("/import", async (c) => {
 	}
 	let sessions = 0;
 	for (const session of backup.sessions) {
-		const deckId = deckIds.get(session.deckId);
+		const deckId = session.deckId === "mixed" ? MIXED : deckIds.get(session.deckId);
 		if (!deckId) continue;
 		statements.push(db.prepare(`INSERT INTO sessions (id, owner_sub, deck_id, mode, score, total, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(id(), owner, deckId, session.mode, session.score, session.total, session.durationMs, session.createdAt || t));
 		sessions++;
@@ -2935,7 +3079,7 @@ async function ground(db, owner, question) {
 	const decks = await db.prepare(`SELECT d.title, d.section, d.chapter,
         (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub) AS n,
         (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id
-          WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND (p.next_due IS NULL OR p.next_due <= ?)) AS due
+          WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND p.next_due <= ?) AS due
        FROM decks d WHERE d.owner_sub = ? ORDER BY d.updated_at DESC LIMIT 40`).bind(now(), owner).all();
 	const words = keywords(question);
 	let cards = [];
@@ -3128,6 +3272,8 @@ var SCHEMA = [
 	`CREATE TABLE IF NOT EXISTS users (
     owner_sub VARCHAR(191) NOT NULL PRIMARY KEY,
     seeded_at BIGINT NULL,
+    exam_date VARCHAR(10) NULL,
+    new_per_day INT NULL,
     created_at BIGINT NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	`CREATE TABLE IF NOT EXISTS decks (
@@ -3169,6 +3315,7 @@ var SCHEMA = [
     mastery INT NOT NULL DEFAULT 0,
     next_due BIGINT NULL,
     last_seen BIGINT NULL,
+    first_seen BIGINT NULL,
     KEY progress_deck (owner_sub, deck_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 	`CREATE TABLE IF NOT EXISTS sessions (
@@ -3207,7 +3354,10 @@ var MIGRATIONS = [
 	`ALTER TABLE decks ADD COLUMN seed_key VARCHAR(120) NULL`,
 	`ALTER TABLE decks ADD COLUMN seed_hash VARCHAR(32) NULL`,
 	`ALTER TABLE cards ADD COLUMN seed_key VARCHAR(300) NULL`,
-	`ALTER TABLE decks ADD COLUMN last_accessed_at BIGINT NULL`
+	`ALTER TABLE decks ADD COLUMN last_accessed_at BIGINT NULL`,
+	`ALTER TABLE users ADD COLUMN exam_date VARCHAR(10) NULL`,
+	`ALTER TABLE users ADD COLUMN new_per_day INT NULL`,
+	`ALTER TABLE card_progress ADD COLUMN first_seen BIGINT NULL`
 ];
 var DUPLICATE_COLUMN = 1060;
 var ready = /* @__PURE__ */ new WeakMap();

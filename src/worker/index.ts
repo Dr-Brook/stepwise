@@ -5,6 +5,7 @@ import { requireDb } from './db'
 import type { AppContext, Env } from './env'
 import { account } from './routes/account'
 import { decks } from './routes/decks'
+import { study } from './routes/study'
 import { transfer } from './routes/transfer'
 import { tutor } from './routes/tutor'
 
@@ -20,6 +21,7 @@ const api = new Hono<AppContext>()
 api.use('*', requireUser, requireDb)
 api.route('/', account)
 api.route('/decks', decks)
+api.route('/study', study)
 api.route('/transfer', transfer)
 api.route('/tutor', tutor)
 app.route('/api', api)

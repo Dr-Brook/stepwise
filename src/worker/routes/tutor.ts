@@ -86,7 +86,7 @@ async function ground(db: D1Database, owner: string, question: string): Promise<
       `SELECT d.title, d.section, d.chapter,
         (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub) AS n,
         (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id
-          WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND (p.next_due IS NULL OR p.next_due <= ?)) AS due
+          WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND p.next_due <= ?) AS due
        FROM decks d WHERE d.owner_sub = ? ORDER BY d.updated_at DESC LIMIT 40`,
     )
     .bind(now(), owner)

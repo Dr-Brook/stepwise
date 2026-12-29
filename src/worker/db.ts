@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from 'hono'
 
 import type { AppContext } from './env'
+import type { StudyMode } from '../shared/types'
 
 // Schema lives with the Worker: D1 has no migration tool on Freebuff Sites, so
 // tables are created on the first request of each isolate. Add new statements
@@ -79,6 +80,11 @@ export const COLUMNS = [
   `ALTER TABLE decks ADD COLUMN seed_hash TEXT`,
   `ALTER TABLE cards ADD COLUMN seed_key TEXT`,
   `ALTER TABLE decks ADD COLUMN last_accessed_at INTEGER`,
+  // Pacing: the exam date (YYYY-MM-DD) and how many new cards a day to meet.
+  `ALTER TABLE users ADD COLUMN exam_date TEXT`,
+  `ALTER TABLE users ADD COLUMN new_per_day INTEGER`,
+  // When a card was first answered, which is what the daily new-card limit counts.
+  `ALTER TABLE card_progress ADD COLUMN first_seen INTEGER`,
 ]
 
 const ready = new WeakMap<D1Database, Promise<void>>()
@@ -132,7 +138,8 @@ export const DECK_SELECT = `
     (SELECT COUNT(*) FROM cards c WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub) AS card_count,
     (SELECT COUNT(*) FROM card_progress p WHERE p.deck_id = d.id AND p.owner_sub = d.owner_sub AND p.mastery >= 80) AS mastered,
     (SELECT COALESCE(AVG(COALESCE(p.mastery, 0)), 0) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub) AS mastery,
-    (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND (p.next_due IS NULL OR p.next_due <= ?)) AS due_count
+    (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND p.next_due <= ?) AS due_count,
+    (SELECT COUNT(*) FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id WHERE c.deck_id = d.id AND c.owner_sub = d.owner_sub AND p.next_due IS NULL) AS new_count
   FROM decks d`
 
 export function mapDeck(r: Row) {
@@ -148,6 +155,7 @@ export function mapDeck(r: Row) {
     mastered: Number(r.mastered ?? 0),
     mastery: Math.round(Number(r.mastery ?? 0)),
     dueCount: Number(r.due_count ?? 0),
+    newCount: Number(r.new_count ?? 0),
     lastAccessedAt: r.last_accessed_at === null || r.last_accessed_at === undefined ? null : Number(r.last_accessed_at),
     lastStudiedAt: r.last_studied_at === null || r.last_studied_at === undefined ? null : Number(r.last_studied_at),
     createdAt: Number(r.created_at),
@@ -158,6 +166,9 @@ export function mapDeck(r: Row) {
 export const CARD_SELECT = `
   SELECT c.*, p.correct, p.incorrect, p.streak, p.mastery, p.next_due, p.last_seen
   FROM cards c LEFT JOIN card_progress p ON p.card_id = c.id`
+
+/** The cards missed most that are not yet mastered, worst first. Binds the owner. */
+export const MISSED_SELECT = `${CARD_SELECT} WHERE c.owner_sub = ? AND p.incorrect > 0 AND p.mastery < 80 ORDER BY p.incorrect DESC, p.mastery ASC, c.id ASC`
 
 export function mapCard(r: Row) {
   return {
@@ -185,7 +196,7 @@ export function mapSession(r: Row) {
     id: r.id as string,
     deckId: r.deck_id as string,
     deckTitle: (r.deck_title as string | undefined) ?? undefined,
-    mode: r.mode as 'flashcards' | 'learn' | 'match',
+    mode: r.mode as StudyMode,
     score,
     total,
     accuracy: total ? Math.round((score / total) * 100) : 0,

@@ -1,14 +1,14 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 
-import { Avatar, Badge, Button, ConfirmDialog, PageHeader, useToast } from '../components/ui'
-import { ApiError, api, useApiMutation, useMe } from '../lib/api'
-import type { BackupRestoreResult, LibraryBackup } from '../../shared/types'
+import { Avatar, Badge, Button, ConfirmDialog, Field, Input, PageHeader, useFieldId, useToast } from '../components/ui'
+import { ApiError, api, saveSettings, useApiMutation, useMe } from '../lib/api'
+import type { BackupRestoreResult, LibraryBackup, StudySettings } from '../../shared/types'
 
 export function Settings() {
   const { data: me } = useMe()
   const toast = useToast()
   const [confirm, setConfirm] = useState<'reset' | 'clear' | null>(null)
-  const keys = ['me', 'decks', 'deck', 'stats']
+  const keys = ['me', 'decks', 'deck', 'stats', 'study']
   const reset = useApiMutation(() => api('/account/reset', { method: 'POST' }), keys, {
     onSuccess: () => {
       setConfirm(null)
@@ -88,6 +88,8 @@ export function Settings() {
         </div>
         {me.capabilities.auth === 'development' && <p className="mt-2 text-[12.5px] text-faint">Sign in with Freebuff is not configured yet. Run the app with FREEBUFF_CLIENT_ID set to use real accounts.</p>}
       </section>
+
+      <StudyPlan settings={me.settings} />
 
       <section className="mt-8 border-t border-line pt-5">
         <h2 className="font-serif text-[19px] font-semibold">Connections</h2>
@@ -173,5 +175,42 @@ export function Settings() {
       <ConfirmDialog open={confirm === 'reset'} onClose={() => setConfirm(null)} onConfirm={() => reset.mutate(undefined)} loading={reset.isPending} title="Restore starter decks?" description="Your current decks and progress are replaced." confirmLabel="Restore" />
       <ConfirmDialog open={confirm === 'clear'} onClose={() => setConfirm(null)} onConfirm={() => clear.mutate(undefined)} loading={clear.isPending} title="Clear your library?" description="Every deck, card, image and session is deleted." confirmLabel="Clear everything" />
     </div>
+  )
+}
+
+function FieldInput(props: React.ComponentPropsWithoutRef<typeof Input>) {
+  const id = useFieldId()
+  return <Input id={id} {...props} />
+}
+
+function StudyPlan({ settings }: { settings: StudySettings }) {
+  const toast = useToast()
+  const [examDate, setExamDate] = useState(settings.examDate ?? '')
+  const [perDay, setPerDay] = useState(String(settings.newPerDay))
+  const save = useApiMutation(() => saveSettings({ examDate: examDate || null, newPerDay: Number(perDay) }), ['me', 'decks', 'deck', 'study'], { onSuccess: () => toast('Study plan saved') })
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    save.mutate(undefined)
+  }
+
+  return (
+    <section className="mt-8 border-t border-line pt-5">
+      <h2 className="font-serif text-[19px] font-semibold">Study plan</h2>
+      <form onSubmit={submit} className="mt-3 grid gap-4 border border-line bg-surface p-4 sm:grid-cols-2">
+        <Field label="Exam date" hint="Reviews are paced so each card comes round again before this day. Leave it empty for no date.">
+          <FieldInput type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
+        </Field>
+        <Field label="New cards a day" hint="How many unseen cards join your reviews each day, from 0 to 200.">
+          <FieldInput type="number" inputMode="numeric" min={0} max={200} step={1} required value={perDay} onChange={(e) => setPerDay(e.target.value)} />
+        </Field>
+        <div className="flex items-center gap-3 sm:col-span-2">
+          <Button type="submit" variant="primary" loading={save.isPending}>
+            Save plan
+          </Button>
+          {save.error && <p className="text-[12.5px] text-danger">{save.error.message}</p>}
+        </div>
+      </form>
+    </section>
   )
 }

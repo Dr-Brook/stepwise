@@ -9,6 +9,8 @@ export const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS users (
     owner_sub VARCHAR(191) NOT NULL PRIMARY KEY,
     seeded_at BIGINT NULL,
+    exam_date VARCHAR(10) NULL,
+    new_per_day INT NULL,
     created_at BIGINT NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS decks (
@@ -50,6 +52,7 @@ export const SCHEMA = [
     mastery INT NOT NULL DEFAULT 0,
     next_due BIGINT NULL,
     last_seen BIGINT NULL,
+    first_seen BIGINT NULL,
     KEY progress_deck (owner_sub, deck_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   `CREATE TABLE IF NOT EXISTS sessions (
@@ -97,6 +100,9 @@ export const MIGRATIONS = [
   `ALTER TABLE decks ADD COLUMN seed_hash VARCHAR(32) NULL`,
   `ALTER TABLE cards ADD COLUMN seed_key VARCHAR(300) NULL`,
   `ALTER TABLE decks ADD COLUMN last_accessed_at BIGINT NULL`,
+  `ALTER TABLE users ADD COLUMN exam_date VARCHAR(10) NULL`,
+  `ALTER TABLE users ADD COLUMN new_per_day INT NULL`,
+  `ALTER TABLE card_progress ADD COLUMN first_seen BIGINT NULL`,
 ]
 
 const DUPLICATE_COLUMN = 1060
